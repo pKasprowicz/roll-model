@@ -301,7 +301,7 @@ impl DrumApp {
             widgets::Slider::new("click note", &mut self.cfg.click_note, 0..=127).show(ui);
             widgets::Slider::new("channel", &mut self.cfg.click_channel, 1..=16).show(ui);
         });
-        widgets::hint(ui, "Sending the click to the V31 (channel 10, an unmapped note such as 76 = wood block) puts it in your headphones with no extra audio latency.");
+        widgets::hint(ui, "Sending the click to the V31 (channel 10, a note that no pad of your kit uses) puts it in your headphones with no extra audio latency. What the note sounds like depends on the kit: 76 is only the starting value, so try a few notes until you hear a click you like.");
         self.midi_clock_controls(ui);
 
         ui.add_space(10.0);

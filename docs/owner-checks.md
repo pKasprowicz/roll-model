@@ -125,7 +125,6 @@ they go in "What I saw".
 | A3 | The screen stays awake | #115 | develop build, Windows | 10 min | closing PLAT-1 |
 | A4 | The diary site | – | a browser | 10 min | telling people about it |
 | B0b | Takes through the new scheduler | #88 | V31, audio output | 30 min | RV-30 done; FEAT-7 and recording N passes |
-| B1 | MIDI input and ports on the real V31 | #108 | V31 | 20 min | closing HW-12 and RV-32 |
 | B3 | Rudiments on the V31 | #15 | V31, headphones | 45 min | rudiment tuning, RUD-1 |
 | B5 | WAV override and the hi-hat choke | #30 | headphones | 15 min | closing SND-3 |
 | C1 | X-Touch Mini | #1, #2, #4, #17 | Mini in MC mode | 45 min | the default preset |
@@ -302,39 +301,12 @@ on the Score tab.
 (accuracy, mean offset, spread, extra, missed), which build is shifted and by how much, and anything
 audible. Attach `roll-model.log`.
 
-### B1. MIDI input and ports on the real V31 (#108, HW-12)
+### B1. MIDI input and ports on the real V31 (#108, HW-12): **done 2026-11-06, positive**
 
-**Why.** Commit `39f3f25` changed how every MIDI port is opened and how the drum module's messages are
-read; the unit tests use byte sequences, not a port. Your MIDI-clock check already exercised opening an
-**output**. This covers the **input**, the hi-hat pedal and the controller.
-
-**Needs:** the V31 on USB; for step 5 an X-Touch Mini; the develop build.
-
-**Steps**
-
-1. *Settings → MIDI input*. **Input port** → choose the V31. Hit a **snare** pad. Expect a monitor line
-   such as `ch 10 | note 38 (D2) | vel 90 | Snare`: the **channel is 10**, the note and the velocity
-   are what you hit. Hit the kick, a tom, a crash.
-2. **Hi-hat.** With the pedal **up**, hit the hi-hat: the last column says **open** hi-hat. Press the
-   pedal **down** and hit: **closed** hi-hat. The monitor's `pedal N` column shows the pedal
-   position that came with the hit. Move the pedal without hitting: **no line appears** (the pedal is
-   not a hit). The slider "Hi-hat pedal (CC#4) value when closed" on the same page is the setting
-   that decides open or closed.
-3. **A part of the name.** Close the program. Open `%APPDATA%\RollModel\config.txt` in Notepad, set
-   `midi_in_port = V31` (only the part of the port name; keep the rest of the file), save, start the
-   program. Expect: it connects to the V31 by itself (the Input port box shows the full name).
-4. **A name that is not there.** Set `midi_in_port = NOPE`, start: the program says the port was not
-   found (on the start-up splash, or on *Settings → MIDI input*), does not crash, and you can still choose a port by
-   hand. Put the right value back (or restore your backup).
-5. **Controller lights.** Connect the X-Touch Mini (*Settings → Controller*, preset *Behringer X-Touch
-   Mini*): pressing a button shows a line in the controller monitor; press **record** on the Mini: its
-   record LED lights (lights go out through the output port).
-6. **The click as a MIDI note.** *Settings → Sound*: tick *Send the click to the MIDI output*, note 76,
-   channel 10, choose the V31 as the MIDI output; *Metronome* tab → Start: the V31 sounds a click on
-   each beat (note 76 is a wood block on the V31).
-
-**Pass:** every step as written. **If different:** the step number and what the monitor showed
-(a photo of the monitor is fine).
+Checked by the owner: the input (note, velocity, channel 10), the hi-hat and its pedal, a port name
+given in part, a missing port, the controller's lights and the click as a MIDI note all work. One
+correction came out of it: **note 76 is not a wood block on the V31** (the manual and the Settings
+hint said so); both now say that the sound depends on the kit and that 76 is only a starting value.
 
 ### B2. Start-up timing (#16, HW-11): **done 2026-11-06, positive**
 
@@ -572,6 +544,6 @@ screen keep-awake is Windows-only until these machines are tried.
 
 ## Already checked (nothing to do)
 
-The MIDI clock in Listen and on the Metronome tab (HW-13, 2026-11-04); the start-up timing (HW-11) and the sound of the kit (SND-1), both positive (2026-11-06); the calibration through the new scheduler (B0, 2026-11-06); the audio engine on unplugging, a
+The MIDI clock in Listen and on the Metronome tab (HW-13, 2026-11-04); the start-up timing (HW-11), the sound of the kit (SND-1) and the MIDI input and ports (HW-12), all positive (2026-11-06); the calibration through the new scheduler (B0, 2026-11-06); the audio engine on unplugging, a
 changed default output and a looping Listen with a ramp (AUD-8); the AUD-9, AUD-10 and AUD-13 latency
 questions (no-go, negative, same result).
