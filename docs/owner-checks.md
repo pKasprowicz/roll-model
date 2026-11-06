@@ -124,7 +124,7 @@ they go in "What I saw".
 | A2 | Metronome tab without the rolling notes | – | develop build | 3 min | the next release |
 | A3 | The screen stays awake | #115 | develop build, Windows | 10 min | closing PLAT-1 |
 | A4 | The diary site | – | a browser | 10 min | telling people about it |
-| B0b | Takes through the new scheduler | #88 | V31, audio output | 30 min | RV-30 done; FEAT-7 and recording N passes |
+| B0b | Takes through the new scheduler, and the clock in takes | #88, #110 | V31, audio output, a clock-following device | 40 min | RV-30 done; FEAT-7 done; recording N passes |
 | B3 | Rudiments on the V31 | #15 | V31, headphones | 45 min | rudiment tuning, RUD-1 |
 | B5 | WAV override and the hi-hat choke | #30 | headphones | 15 min | closing SND-3 |
 | C1 | X-Touch Mini | #1, #2, #4, #17 | Mini in MC mode | 45 min | the default preset |
@@ -259,7 +259,7 @@ develop build and the released one.
 Verified by the owner: the calibration through the `Player` gives the same result as on 0.10.5 and
 sounds right. Nothing to do. RV-30 step 2 (takes) has a check of its own: **B0b**, below.
 
-### B0b. Takes through the new scheduler (#88, RV-30 step 2)
+### B0b. Takes through the new scheduler, and the clock in takes (#88, RV-30 step 2; #110, FEAT-7)
 
 **Why.** A take's count-in and clicks now come from the `Player`, and the old metronome thread is gone.
 The take's *grading* depends on this timing, so it has to be checked with real hits.
@@ -297,7 +297,15 @@ on the Score tab.
    heard together (the output delay moves the MIDI click): note whether they are together or one is
    early.
 
-**Pass:** 3 to 6 as written (7 if you do it). **If different:** both builds' numbers for each take
+8. **The clock in a take (develop; FEAT-7, #110).** *Settings → Sound*: tick *Send MIDI clock to the
+   MIDI output* with the V31 (or any device that follows an external clock) as the MIDI output, *Start*
+   *with the count-in*. Record a take: the device's tempo display shows the take's tempo during the
+   count-in, runs while you play, and **stops when the take ends** (also when you press Esc). Set
+   *Start* to *at the first beat of the music* and record again: the device starts on the first beat,
+   after the count-in. Press **K** during a take: the clock goes on. Record from a bar other than 1
+   with *position* ticked: the device goes on from that position (Continue), as in Listen.
+
+**Pass:** 3 to 6 as written (7 and 8 if you do them). **If different:** both builds' numbers for each take
 (accuracy, mean offset, spread, extra, missed), which build is shifted and by how much, and anything
 audible. Attach `roll-model.log`.
 

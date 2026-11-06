@@ -40,7 +40,7 @@ impl SettingsPage {
 impl DrumApp {
     /// The MIDI clock: whether it is sent, where its Start goes, and the position for a range.
     fn midi_clock_controls(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.cfg.midi_clock, "Send MIDI clock to the MIDI output (Listen and the Metronome tab)");
+        ui.checkbox(&mut self.cfg.midi_clock, "Send MIDI clock to the MIDI output (Listen, recording and the Metronome tab)");
         if !self.cfg.midi_clock {
             return;
         }
@@ -58,7 +58,7 @@ impl DrumApp {
         );
         widgets::hint(
             ui,
-            "A device that follows an external clock (the V31's metronome and patterns, a looper, a DAW) runs at the tempo played: 24 clocks to a quarter note, Start when the count-in or the music begins, Stop when it ends. Takes do not send it yet. It goes to the MIDI output chosen under MIDI output.",
+            "A device that follows an external clock (the V31's metronome and patterns, a looper, a DAW) runs at the tempo played: 24 clocks to a quarter note, Start when the count-in or the music begins, Stop when it ends. It goes to the MIDI output chosen under MIDI output.",
         );
     }
 
