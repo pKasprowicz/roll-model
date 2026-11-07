@@ -297,7 +297,8 @@ on the Score tab.
    heard together (the output delay moves the MIDI click): note whether they are together or one is
    early.
 
-8. **The clock in a take (develop; FEAT-7, #110).** *Settings → Sound*: tick *Send MIDI clock to the
+8. **The clock in a take (develop; FEAT-7, #110): observed working by the owner on 2026-11-07;
+   the details below (Start at the downbeat, position, K during a take) are still unchecked.** *Settings → Sound*: tick *Send MIDI clock to the
    MIDI output* with the V31 (or any device that follows an external clock) as the MIDI output, *Start*
    *with the count-in*. Record a take: the device's tempo display shows the take's tempo during the
    count-in, runs while you play, and **stops when the take ends** (also when you press Esc). Set

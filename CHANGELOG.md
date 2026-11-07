@@ -7,7 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Added
-- **MIDI clock while recording** (FEAT-7): a take sends the clock like Listen does (the count-in is clocked, Start as set in Settings → Sound, Stop when the take ends), so a device that follows the clock runs at the tempo of the take. Not tried on a device yet.
+- **MIDI clock while recording** (FEAT-7): a take sends the clock like Listen does (the count-in is clocked, Start as set in Settings → Sound, Stop when the take ends), so a device that follows the clock runs at the tempo of the take. Checked on a device: the clock is sent during a recording.
 - **The screen stays awake while Roll Model is open** (PLAT-1): playing the drums touches neither the keyboard nor the mouse, so some systems locked the screen or put the display to sleep. On Windows the program now asks the system not to, and lets go when it closes. It is on by default; **Settings → General → Screen** turns it off. Other systems are not tried yet; the switch says so.
 
 ### Changed
