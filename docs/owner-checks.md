@@ -280,7 +280,12 @@ on the Score tab.
    range. When the take ends (or press Esc after the last bar), open **Results**. Write down the
    **Accuracy**, the **Timing** (mean offset in ms, and its spread) and the **Extra / Missed** numbers.
    Do it **three times**.
-2. **Develop build.** The same three takes, with the same care. Write the same numbers.
+2. **Develop build.** The same three takes, with the same care. This build has **📝 Save report…**
+   (and **📋 Copy report**) on the Results tab: after each take save the report (`develop-1.txt`,
+   `develop-2.txt`, `develop-3.txt`) and send me the three files. It has the accuracy, the mean offset
+   and its spread, the offsets by third of the take, the settings and every note, so there is nothing
+   to copy by hand. (The released 0.10.5 has no report: for its three takes write the numbers of
+   step 1 by hand.)
 3. **Compare.** The *mean offset* of the two builds should agree within a few ms (take-to-take variation
    of your playing is bigger than any difference between builds); accuracy similar. A **constant shift**
    of the develop build (every take 10 ms earlier or later) is the failure to look for.

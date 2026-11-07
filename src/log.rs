@@ -36,6 +36,11 @@ fn append(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::OpenOptions::new().create(true).append(true).open(path)?.write_all(text.as_bytes())
 }
 
+/// The time now as "2026-11-02 14:03:09" (UTC).
+pub fn timestamp() -> String {
+    utc(SystemTime::now())
+}
+
 /// "2026-11-02 14:03:09", without a calendar library.
 fn utc(t: SystemTime) -> String {
     let secs = t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());

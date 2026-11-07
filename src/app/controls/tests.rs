@@ -442,3 +442,31 @@ fn a_take_has_its_clicks_on_a_player_of_its_own_that_goes_once_whatever_the_pass
     assert!(!app.take_running());
     assert!(app.take_clicks.is_none(), "the clicks stop with the take");
 }
+
+#[test]
+fn the_report_of_a_take_names_the_build_the_take_the_sound_and_the_grading() {
+    let mut app = app_with_score();
+    assert!(app.take_report().is_none(), "no take, no report");
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    app.cfg.latency_ms = 45.0;
+    press_key(&mut app, egui::Key::R);
+    assert!(app.take_running());
+    press_key(&mut app, egui::Key::Escape);
+    let text = app.take_report().expect("a take was made");
+    for want in [
+        "== Program\nVersion: ",
+        "Build: ",
+        "Written (UTC): 20",
+        "== Take\nTake: 1",
+        "Tempo: ",
+        "== Sound\nAudio output: ",
+        "Latency compensation: 45 ms",
+        "MIDI clock: off",
+        "== Grading\nPerfect within: ",
+        "== Result",
+        "== Every note",
+    ] {
+        assert!(text.contains(want), "missing {want:?} in\n{text}");
+    }
+}

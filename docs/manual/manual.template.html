@@ -386,6 +386,8 @@ cargo build --release --no-default-features          # without the sound card (d
 <tr><td>Hands</td><td>(Rudiments) strokes, offset and velocity per hand.</td></tr>
 <tr><td>Session history</td><td>Every take since the program started: measures (or rudiment), BPM, score, accuracy, timing and extras. Not saved when you quit.</td></tr>
 </tbody></table>
+<h3>Text report</h3>
+<p><em>Save report&hellip;</em> (and <em>Copy report</em>, which puts the same text on the clipboard) writes the statistics of the take on the Results tab as plain text, for comparing takes made with two builds or two settings. It has: the program (version, release or debug build, the time), the take (what, measures, tempo, hits, matching window, count-in), the sound (audio output, latency compensation, the click paths, the MIDI output delay, the MIDI clock) and the grading tolerances; then the figures of the Results tab; the <strong>offsets of the matched hits</strong> (smallest, 10 %, median, 90 %, largest, and the mean of the first, second and last third of the take, which shows a drift or a shift); the figures <strong>by instrument</strong> and <strong>by measure</strong>; the feedback; and <strong>every note</strong> with its expected and played time, offset, velocity and grade.</p>
 <h3>CSV export</h3>
 <p><em>Export take as CSV&hellip;</em> saves the take with one row per expected note and one per extra hit. Columns: <code>measure, beat, instrument, expected_ms, played_ms, offset_ms, midi_note, velocity, grade</code>.</p>
 </section>
