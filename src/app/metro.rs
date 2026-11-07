@@ -49,6 +49,8 @@ impl DrumApp {
             drum_notes: BTreeMap::new(),
             ramp: self.metro_ramp(),
             clock: self.clock_options(),
+            label: "metronome",
+            log: self.log.clone(),
         }
     }
 

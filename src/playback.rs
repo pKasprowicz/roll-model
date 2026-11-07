@@ -25,6 +25,7 @@ use crate::audio::resample::resample;
 use crate::audio::EngineHandle;
 use crate::control::{ErrorLog, SoundSwitches};
 use crate::drums::Lane;
+use crate::log::Log;
 use crate::practice::{ClickLevel, Ramp};
 use crate::synth::{velocity_gain, Kit, SAMPLE_RATE};
 
@@ -70,6 +71,10 @@ pub struct PlayOptions {
     pub ramp: Ramp,
     /// Send the clock the cues carry to the MIDI output; `None` when it is not wanted.
     pub clock: Option<ClockOptions>,
+    /// What this run is ("take", "listen", "metronome", "calibration", "audition"), for the log.
+    pub label: &'static str,
+    /// Where the run says what it did with the MIDI output (opened, the clock's Start and Stop).
+    pub log: Log,
 }
 
 /// Where the sound goes. The real one drives the devices; tests record calls. `when` is the moment
@@ -354,6 +359,13 @@ struct DeviceSink {
     click_delay: Duration,
     drum_delay: Duration,
     errors: ErrorLog,
+    /// What the run did with the MIDI output, for the log.
+    log: Log,
+    label: &'static str,
+    /// Timing clocks sent in this run.
+    ticks: u32,
+    /// Said once: a clock message had no MIDI output to go to.
+    no_output_said: bool,
 }
 
 /// The delays of the MIDI click and of the MIDI drums: `opts.midi_delay` for each that is also played
@@ -415,14 +427,27 @@ impl Sink for DeviceSink {
     /// The clock follows the click: it is delayed as the click is, so that the device's beat is heard
     /// with the computer's.
     fn midi_clock(&mut self, msg: ClockMsg, when: Instant) {
+        if msg == ClockMsg::Tick {
+            self.ticks += 1;
+        } else {
+            self.log.line(&format!("{}: MIDI clock {msg:?}", self.label));
+        }
+        if self.midi.is_none() && !self.no_output_said {
+            self.no_output_said = true;
+            self.log.line(&format!("{}: MIDI clock has no MIDI output open to go to", self.label));
+        }
         self.clock_running |= msg.starts();
         self.midi_message(when, self.click_delay, Held::Clock(msg));
     }
 
     fn music_ended(&mut self) {
         if !std::mem::take(&mut self.clock_running) {
+            if self.ticks > 0 {
+                self.log.line(&format!("{}: {} timing clocks were played but the clock was never started", self.label, self.ticks));
+            }
             return;
         }
+        self.log.line(&format!("{}: MIDI clock Stop after {} timing clocks", self.label, self.ticks));
         self.held.retain(|h| !matches!(h.what, Held::Clock(_)));
         if let Some(conn) = self.midi.as_mut() {
             if let Err(e) = conn.send(&[crate::clock::STOP]) {
@@ -502,8 +527,18 @@ fn run(
     let mut midi = None;
     if let Some(port) = opts.midi_port.as_deref() {
         match crate::midi::connect_output(port) {
-            Ok(conn) => midi = Some(conn),
-            Err(e) => errors.push(e.to_string()),
+            Ok(conn) => {
+                opts.log.line(&format!(
+                    "{}: MIDI output \"{port}\" opened (clock {})",
+                    opts.label,
+                    if opts.clock.is_some() { "on" } else { "off" }
+                ));
+                midi = Some(conn);
+            }
+            Err(e) => {
+                opts.log.line(&format!("{}: MIDI output \"{port}\" did not open: {e}", opts.label));
+                errors.push(e.to_string());
+            }
         }
     }
 
@@ -522,6 +557,10 @@ fn run(
         click_delay,
         drum_delay,
         errors: errors.clone(),
+        log: opts.log.clone(),
+        label: opts.label,
+        ticks: 0,
+        no_output_said: false,
     };
     run_with(&Run { zero, cues: &cues, pass_len, opts: &opts, control: &control, stop: &stop, tail: TAIL }, &mut sink, &SystemClock);
 }

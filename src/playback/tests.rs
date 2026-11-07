@@ -6,6 +6,7 @@ use crate::analysis::Expected;
 use crate::config::Passes;
 use crate::config::Subdivision;
 use crate::import::{import_bytes, ImportOptions};
+use crate::log::Log;
 use crate::score::Dynamic;
 use crate::synth::SAMPLE_RATE;
 use crate::units::Seconds;
@@ -66,6 +67,8 @@ fn opts() -> PlayOptions {
         drum_notes: [(Lane::Kick, 36), (Lane::Snare, 38)].into_iter().collect(),
         ramp: Ramp::default(),
         clock: Some(ClockOptions { start: crate::config::ClockStart::CountIn, position: false }),
+        label: "test",
+        log: Log::default(),
     }
 }
 
@@ -669,4 +672,55 @@ fn a_take_like_run_with_a_clocked_count_in_sends_start_before_its_first_tick() {
     assert_eq!(clock.first(), Some(&ClockMsg::Start), "{clock:?}");
     assert_eq!(clock.iter().filter(|m| **m == ClockMsg::Tick).count(), (4 + 2) * 24, "the count-in and the two quarters");
     assert_eq!(ev.last(), Some(&Ev::MusicEnded));
+}
+
+fn device_sink(log: Log) -> DeviceSink {
+    DeviceSink {
+        engine: None,
+        run: 0,
+        kit: BTreeMap::new(),
+        clicks: None,
+        midi: None,
+        held: Vec::new(),
+        clock_running: false,
+        click_note: 76,
+        click_channel: 9,
+        drum_channel: 9,
+        click_delay: Duration::ZERO,
+        drum_delay: Duration::ZERO,
+        errors: ErrorLog::default(),
+        log,
+        label: "take",
+        ticks: 0,
+        no_output_said: false,
+    }
+}
+
+#[test]
+fn a_run_says_in_the_log_what_the_clock_did_and_when_there_was_no_output_for_it() {
+    let dir = roll_model_core::testing::TempDir::new("trace");
+    let path = dir.path().join("roll-model.log");
+    let mut sink = device_sink(Log::at(Some(path.clone())));
+    let now = Instant::now();
+    sink.midi_clock(ClockMsg::Start, now);
+    for _ in 0..5 {
+        sink.midi_clock(ClockMsg::Tick, now);
+    }
+    sink.music_ended();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("take: MIDI clock Start"), "{text}");
+    assert!(text.contains("no MIDI output open"), "said, since the run had no output: {text}");
+    assert_eq!(text.matches("no MIDI output open").count(), 1, "once");
+    assert!(text.contains("MIDI clock Stop after 5 timing clocks"), "{text}");
+}
+
+#[test]
+fn ticks_that_were_never_started_are_said_too() {
+    let dir = roll_model_core::testing::TempDir::new("trace2");
+    let path = dir.path().join("roll-model.log");
+    let mut sink = device_sink(Log::at(Some(path.clone())));
+    sink.midi_clock(ClockMsg::Tick, Instant::now());
+    sink.music_ended();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("never started"), "{text}");
 }

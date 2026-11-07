@@ -92,7 +92,7 @@ fn plan_clock(score: &Score, plan: &Plan, clock: &ClockOptions) -> Vec<Cue> {
 impl DrumApp {
     /// A run of clicks only (a take's count-in and clicks, a calibration), through the click outputs of the settings,
     /// and the MIDI clock when it is wanted.
-    pub(super) fn click_run_options(&self) -> PlayOptions {
+    pub(super) fn click_run_options(&self, label: &'static str) -> PlayOptions {
         let c = &self.cfg;
         PlayOptions {
             audio: false,
@@ -109,6 +109,8 @@ impl DrumApp {
             drum_notes: BTreeMap::new(),
             ramp: Ramp::default(),
             clock: self.clock_options(),
+            label,
+            log: self.log.clone(),
         }
     }
 
@@ -119,7 +121,7 @@ impl DrumApp {
             midi_delay: Duration::ZERO,
             clock: None,
             midi_port: self.cfg.click_midi.then(|| self.cfg.midi_out_port.clone()),
-            ..self.click_run_options()
+            ..self.click_run_options("calibration")
         }
     }
 
@@ -216,7 +218,7 @@ impl DrumApp {
             plan.bpm
         );
         let take = Take::start(self.practice.takes_started + 1, label, window, &plan, expected, &self.cfg.tol);
-        let opts = self.click_run_options();
+        let opts = self.click_run_options("take");
         let mut cues = playback::click_cues(&plan.clicks);
         if let Some(clock) = opts.clock.as_ref() {
             cues = playback::with_clock(cues, plan_clock(score, &plan, clock));
@@ -243,6 +245,8 @@ impl DrumApp {
             drum_notes: Lane::ALL.iter().filter_map(|l| c.note_map.playback_note(*l).map(|n| (*l, n))).collect(),
             ramp: self.listen_ramp(),
             clock: self.clock_options(),
+            label: "listen",
+            log: self.log.clone(),
         }
     }
 
@@ -422,7 +426,7 @@ impl DrumApp {
     /// Plays one instrument on its own so it can be heard (and tuned) without a score.
     pub(super) fn audition(&mut self, lane: Lane) {
         self.ensure_audio();
-        let opts = self.play_options();
+        let opts = PlayOptions { label: "audition", ..self.play_options() };
         if let Some(message) = nothing_audible(&opts, Heard::Instruments) {
             self.view.error = Some(message);
             return;
@@ -668,12 +672,12 @@ mod tests {
     #[test]
     fn the_clicks_of_a_take_carry_the_clock_and_open_the_midi_output_for_it() {
         let app = app_with_clock();
-        let opts = app.click_run_options();
+        let opts = app.click_run_options("take");
         assert!(opts.clock.is_some());
         assert_eq!(opts.midi_port.as_deref(), Some("V31"), "the clock alone opens the output");
         assert!(!opts.click_midi && !opts.audio && !opts.midi_drums, "and nothing else is sent");
         let off = DrumApp::with_config(Config { click_audio: false, click_midi: false, ..Config::default() });
-        assert!(off.click_run_options().clock.is_none() && off.click_run_options().midi_port.is_none());
+        assert!(off.click_run_options("take").clock.is_none() && off.click_run_options("take").midi_port.is_none());
     }
 
     #[test]
