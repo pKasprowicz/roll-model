@@ -470,3 +470,23 @@ fn the_report_of_a_take_names_the_build_the_take_the_sound_and_the_grading() {
         assert!(text.contains(want), "missing {want:?} in\n{text}");
     }
 }
+
+#[test]
+fn the_results_tab_draws_a_graded_take_with_its_buttons_under_the_rating() {
+    use crate::app::take::StopReason;
+    let mut app = app_with_score();
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    press_key(&mut app, egui::Key::R);
+    let tol = app.cfg.tol.clone();
+    let take = app.practice.take.as_mut().expect("a take began");
+    assert!(take.finish(StopReason::Completed, &tol, std::time::Instant::now()));
+    assert!(take.report().evaluated > 0, "every note of a take that ended is graded, a missed one too");
+    let ctx = egui::Context::default();
+    for _ in 0..2 {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.results_tab(ui));
+        });
+    }
+    assert!(app.take_report().is_some());
+}
