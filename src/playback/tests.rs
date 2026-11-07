@@ -652,3 +652,21 @@ fn stopping_a_run_tells_the_sink_so_the_clock_can_be_stopped() {
     let ev = run_fake(&clock, &bar, 0.1, &c, &stop);
     assert_eq!(ev.last(), Some(&Ev::MusicEnded));
 }
+
+#[test]
+fn a_take_like_run_with_a_clocked_count_in_sends_start_before_its_first_tick() {
+    use crate::config::ClockStart;
+    use crate::score::{Click, TempoMap};
+    use crate::units::Quarters;
+    let tempo = TempoMap::constant(1200.0); // fast: the count-in must start less than a quarter of a second before the run
+    let opts_clock = ClockOptions { start: ClockStart::CountIn, position: false };
+    let clicks: Vec<Click> = (0..4).map(|k| Click { t: Seconds(-0.05 * f64::from(4 - k)), accent: k == 0 }).collect();
+    let clock = clock_cues(&tempo, Quarters(0.0), Quarters(2.0), 1.0, Quarters(4.0), &opts_clock);
+    let cues = with_clock(click_cues(&clicks), clock);
+    let c = SoundSwitches::new();
+    let ev = run_fake(&ManualClock::new(), &cues, 0.2, &c, &AtomicBool::new(false));
+    let clock = clock_events(&ev);
+    assert_eq!(clock.first(), Some(&ClockMsg::Start), "{clock:?}");
+    assert_eq!(clock.iter().filter(|m| **m == ClockMsg::Tick).count(), (4 + 2) * 24, "the count-in and the two quarters");
+    assert_eq!(ev.last(), Some(&Ev::MusicEnded));
+}
