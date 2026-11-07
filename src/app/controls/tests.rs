@@ -478,7 +478,7 @@ fn the_results_tab_draws_a_graded_take_with_its_buttons_under_the_rating() {
     app.cfg.click_audio = false;
     app.cfg.click_midi = false;
     press_key(&mut app, egui::Key::R);
-    let tol = app.cfg.tol.clone();
+    let tol = app.cfg.tol;
     let take = app.practice.take.as_mut().expect("a take began");
     assert!(take.finish(StopReason::Completed, &tol, std::time::Instant::now()));
     assert!(take.report().evaluated > 0, "every note of a take that ended is graded, a missed one too");
