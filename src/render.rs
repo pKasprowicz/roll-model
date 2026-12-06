@@ -780,9 +780,8 @@ fn draw_system(f: &Frame, rows: &Rows, bars: (usize, usize), hover_text: &mut Op
     let x_end = f.origin.x + lay.measures[b - 1].x0 + lay.measures[b - 1].w;
 
     // Practice range highlight
-    for mi in a..b {
+    for (mi, mp) in lay.measures.iter().enumerate().take(b).skip(a) {
         if mi >= view.range.0 && mi <= view.range.1 {
-            let mp = &lay.measures[mi];
             let r = Rect::from_min_max(pos2(f.origin.x + mp.x0, rows.y0 + 14.0), pos2(f.origin.x + mp.x0 + mp.w, rows.vel_base + 4.0));
             painter.rect_filled(r, 0.0, ACCENT.gamma_multiply(HOVER_WASH));
         }
