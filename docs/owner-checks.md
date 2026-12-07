@@ -311,6 +311,21 @@ on the Score tab.
    after the count-in. Press **K** during a take: the clock goes on. Record from a bar other than 1
    with *position* ticked: the device goes on from that position (Continue), as in Listen.
 
+**Result of steps 1 to 3 (owner, 2026-12-07, click through the computer's output, three takes of the
+sample score at 100 BPM on each build, latency compensation 91 ms):**
+
+| | accuracy | mean offset (late +) | std. dev. | missed / extra |
+|---|---|---|---|---|
+| released 0.10.5 | 90.0, 86.0, 83.8 % (mean 86.6) | +23.0, +28.4, +33.5 ms (mean 28.3) | 9.0, 20.3, 8.7 ms | 0/0 in all three |
+| develop (takes 33 to 35) | 86.9, 94.6, 92.5 % (mean 91.3) | +28.2, +11.1, +15.9 ms (mean 18.4) | 13.5, 15.7, 17.3 ms | 0/1 (one soft kick hit, velocity 16), 0/0, 0/0 |
+
+The develop takes are on average 10 ms less late than the released ones, but the difference is smaller
+than the variation between the takes of either build (the six offsets range from 11 to 34 ms; with
+three takes each it is not distinguishable from chance), accuracy is the same or better, and nothing is
+missed. **No sign of a shift of the click** (the calibration, B0, already agreed between the builds).
+Still unchecked: steps 4 to 7 (by ear, the **K** key and Esc during a take, the click as a MIDI note)
+and the details of step 8.
+
 **Pass:** 3 to 6 as written (7 and 8 if you do them). **If different:** both builds' numbers for each take
 (accuracy, mean offset, spread, extra, missed), which build is shifted and by how much, and anything
 audible. Attach `roll-model.log`.
