@@ -75,6 +75,9 @@ def facts() -> str:
 
 
 def main() -> None:
+    # Titles and commit messages hold characters that a Windows console cannot print by default.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("facts")
