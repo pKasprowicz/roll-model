@@ -706,4 +706,18 @@ mod tests {
         let cues = playback::with_clock(playback::click_cues(&plan.clicks), clock);
         assert!(cues.windows(2).all(|w| w[0].t <= w[1].t));
     }
+
+    #[test]
+    fn with_the_start_at_the_first_beat_a_take_sends_nothing_during_the_count_in() {
+        use crate::config::ClockStart;
+        let mut app = app_with_clock();
+        app.cfg.midi_clock_start = ClockStart::Downbeat;
+        let plan = app.plan_run(true).expect("a score is loaded");
+        assert!(plan.count_in_beats > 0, "there is a count-in");
+        let score = app.practice.score.as_ref().unwrap();
+        let clock = plan_clock(score, &plan, &app.clock_options().unwrap());
+        assert!(clock.iter().all(|c| c.t >= -0.01), "nothing before the first beat but the Start a moment ahead of it");
+        let start = clock.iter().find(|c| c.sound == playback::Sound::Clock(playback::ClockMsg::Start)).expect("a Start");
+        assert!(start.t < 0.0 && start.t > -0.01, "{}", start.t);
+    }
 }

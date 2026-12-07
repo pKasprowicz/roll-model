@@ -613,11 +613,11 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <h3>MIDI clock</h3>
 <p>A device that can follow an external clock (the V31's own metronome and patterns, a looper, a DAW) can run at the tempo of the score. Switch on <em>Settings &rarr; Sound &rarr; Send MIDI clock to the MIDI output</em> and the program sends, to the chosen MIDI output, 24 timing clocks to every quarter note, a <strong>Start</strong> before the first of them and a <strong>Stop</strong> when the music ends or you stop it. It follows the tempo as it is played: the tempo changes of the score, the practice tempo, the ramp and the tempo of the metronome. Nothing is sent while nothing plays.</p>
 <ul>
-<li><strong>Start</strong> goes out <em>with the count-in</em> (the device runs through it) or <em>at the first beat of the music</em>; the count-in is clocked in both cases.</li>
+<li><strong>Start</strong> goes out <em>with the count-in</em> (the device runs through it) or <em>at the first beat of the music</em>. In the second case nothing is sent during the count-in, because a device may run its own metronome from the clock alone; in the first the count-in is clocked.</li>
 <li><strong>Position</strong> (off by default): when Listen starts from a later bar, send its position (Song Position Pointer) and <em>Continue</em> instead of <em>Start</em>, for a device that has a pattern or a song to jump into.</li>
 <li>When Listen loops, the clock goes on ticking and Start is not sent again at each pass.</li>
 <li>The clock and the click are separate switches; either, or both, may be on. The clock is delayed like the click is, by the latency compensation, so that the device's beat is heard with the computer's.</li>
-<li>A <strong>recording</strong> sends it too: the count-in is clocked, <em>Start</em> goes out as set above, and <em>Stop</em> when the take ends or you stop it. Switching the click off (<kbd>K</kbd>) does not stop the clock.</li>
+<li>A <strong>recording</strong> sends it too: <em>Start</em> goes out as set above (the count-in is clocked only when it is set to go with it), and <em>Stop</em> when the take ends or you stop it. Switching the click off (<kbd>K</kbd>) does not stop the clock.</li>
 </ul>
 <h3>Instrument mixer</h3>
 <p>On <em>Settings &rarr; Sound</em>, every instrument has a <strong>volume</strong>, a <strong>mute</strong> and a <strong>solo</strong> (solo is not saved), live while Listen plays, and a play button that sounds it on its own. An open hi-hat is cut off when the hi-hat is closed.</p>

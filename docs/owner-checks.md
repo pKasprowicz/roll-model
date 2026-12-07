@@ -308,7 +308,9 @@ on the Score tab.
    *with the count-in*. Record a take: the device's tempo display shows the take's tempo during the
    count-in, runs while you play, and **stops when the take ends** (also when you press Esc). Set
    *Start* to *at the first beat of the music* and record again: the device starts on the first beat,
-   after the count-in. Press **K** during a take: the clock goes on. Record from a bar other than 1
+   after the count-in, **and nothing from the device is heard during the count-in** (the V31 runs its
+   metronome from the clock alone, so with this option no clock is sent before the first beat). Press
+   **K** during a take: the computer's click stops and comes back, the clock goes on. Record from a bar other than 1
    with *position* ticked: the device goes on from that position (Continue), as in Listen.
 
 **Result of steps 1 to 3 (owner, 2026-12-07, click through the computer's output, three takes of the
@@ -323,8 +325,15 @@ The develop takes are on average 10 ms less late than the released ones, but the
 than the variation between the takes of either build (the six offsets range from 11 to 34 ms; with
 three takes each it is not distinguishable from chance), accuracy is the same or better, and nothing is
 missed. **No sign of a shift of the click** (the calibration, B0, already agreed between the builds).
-Still unchecked: steps 4 to 7 (by ear, the **K** key and Esc during a take, the click as a MIDI note)
-and the details of step 8.
+Steps 4 to 7 (owner, 2026-12-07): the clicks are even and the distribution is fine (4), **K** and Esc
+during a take work as described (5, 6), and with both click paths on (7) the computer's click and the
+V31's MIDI click are perfectly aligned. **RV-30 is verified.**
+
+Step 8, found by the owner the same day: with *Start* at the first beat the V31's metronome was heard
+**during the count-in** (the timing clocks of the count-in were sent before the Start). Fixed: with that
+option nothing is sent before the first beat. **To re-check on the device:** record a take with *Start* at the
+first beat and listen: silence from the V31 during the count-in, its metronome from the first beat.
+**K** switches the computer's click only; the clock (and so the V31's metronome) goes on, as documented.
 
 **Pass:** 3 to 6 as written (7 and 8 if you do them). **If different:** both builds' numbers for each take
 (accuracy, mean offset, spread, extra, missed), which build is shifted and by how much, and anything

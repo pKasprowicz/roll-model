@@ -75,7 +75,8 @@ fn beginning(t: f64, from: Quarters, opts: &ClockOptions) -> Vec<Cue> {
 
 /// The clock of the music from `from` to `to` (quarters of the score), at the tempo of `scale`
 /// times the written one, in seconds from the first beat: the ticks of the count-in (`count_in`
-/// quarters before it, at the tempo of the first bar), then those of the music. A tick is sent for
+/// quarters before it, at the tempo of the first bar; only when the Start is with the count-in), then
+/// those of the music. A tick is sent for
 /// each 1/24 of a quarter, following the tempo changes of the score.
 pub fn clock_cues(tempo: &TempoMap, from: Quarters, to: Quarters, scale: f64, count_in: Quarters, opts: &ClockOptions) -> Vec<Cue> {
     let t0 = tempo.q_to_sec(from, scale).0;
@@ -86,8 +87,12 @@ pub fn clock_cues(tempo: &TempoMap, from: Quarters, to: Quarters, scale: f64, co
         ClockStart::Downbeat => 0.0,
     };
     let mut cues = beginning(first, from, opts);
-    let before = (count_in.0 * TICKS_PER_QUARTER).round() as i64;
-    cues.extend((1..=before).rev().map(|k| cue(-(k as f64) * quarter_sec / TICKS_PER_QUARTER, ClockMsg::Tick)));
+    // A device may run its metronome from the clock alone, so with the Start at the first beat nothing is
+    // sent before it: the count-in is silent for the device.
+    if opts.start == ClockStart::CountIn {
+        let before = (count_in.0 * TICKS_PER_QUARTER).round() as i64;
+        cues.extend((1..=before).rev().map(|k| cue(-(k as f64) * quarter_sec / TICKS_PER_QUARTER, ClockMsg::Tick)));
+    }
     let ticks = ((to.0 - from.0) * TICKS_PER_QUARTER - 1e-6).ceil().max(0.0) as i64;
     cues.extend((0..ticks).map(|n| {
         let q = Quarters(from.0 + n as f64 / TICKS_PER_QUARTER);
@@ -178,7 +183,8 @@ mod tests {
         let late = clock_cues(&tempo, Quarters(0.0), Quarters(4.0), 1.0, Quarters(4.0), &downbeat);
         let (at, _) = others(&late)[0];
         assert!((at + START_LEAD).abs() < 1e-9, "a moment before the first beat: {at}");
-        assert_eq!(ticks(&late).len(), (4 + 4) * 24);
+        assert_eq!(ticks(&late).len(), 4 * 24, "nothing is sent for the count-in when the Start is at the first beat");
+        assert!(ticks(&late).iter().all(|t| *t >= -1e-9), "no tick before the first beat");
     }
 
     #[test]
