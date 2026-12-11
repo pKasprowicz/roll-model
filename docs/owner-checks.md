@@ -120,9 +120,6 @@ they go in "What I saw".
 
 | # | Check | Issue | Needs | Time | Unblocks |
 |---|---|---|---|---|---|
-| A1 | Passes instead of loop | #111, #113 | develop build | 15 min | closing the Listen part; recording N passes |
-| A2 | Metronome tab without the rolling notes | – | develop build | 3 min | the next release |
-| A3 | The screen stays awake | #115 | develop build, Windows | 10 min | closing PLAT-1 |
 | A4 | The diary site | – | a browser | 10 min | telling people about it |
 | B0b | Takes through the new scheduler, and the clock in takes | #88, #110 | V31, audio output, a clock-following device | 40 min | RV-30 done; FEAT-7 done; recording N passes |
 | B3 | Rudiments on the V31 | #15 | V31, headphones | 45 min | rudiment tuning, RUD-1 |
@@ -147,7 +144,9 @@ they go in "What I saw".
 Use `C:\RollModelChecks\develop\roll-model.exe` (0.1). None of A1 to A3 needs a device, except where
 A1 step 8 says so.
 
-### A1. Passes instead of loop (#111, #113)
+### A1. Passes instead of loop (#111, #113): **done 2026-12-11, as expected**
+
+Checked by the owner; the steps below stay as the description of what was checked.
 
 **What changed.** The *loop* checkbox is gone. In its place is a number box labelled **passes** on
 the Score and Rudiments tabs: how many times Listen goes through the selected measures (or the
@@ -187,7 +186,9 @@ shows **1**.
 whether it played one pass too many or too few (a count that is off by one is the likely bug).
 Also tell me if dragging the box is too fast or too slow to use.
 
-### A2. The Metronome tab without the rolling notes
+### A2. The Metronome tab without the rolling notes: **done 2026-12-11, as expected**
+
+Checked by the owner; the steps below stay as the description of what was checked.
 
 **What changed.** The strip of rolling notes under the beat lights was removed (with its *Show the
 notes* tick box and the *Match score tempo and bar* button).
@@ -204,7 +205,9 @@ notes* tick box and the *Match score tempo and bar* button).
 **Expected:** the tab looks finished, not like something was cut out of it. **If different:**
 screenshot, and say what looks missing or leftover.
 
-### A3. The screen stays awake (#115)
+### A3. The screen stays awake (#115): **done 2026-12-11, as expected**
+
+Checked by the owner on Windows; the steps below stay as the description of what was checked.
 
 **Needs:** the develop build, **Windows**, about ten minutes (you wait out a screen timeout).
 
@@ -575,9 +578,8 @@ screen keep-awake is Windows-only until these machines are tried.
 | CD-13 / RV-61: MIDI listing and opening off the window's thread | nothing: decided 2026-11-06, not needed (B2) |
 | RV-30 / CD-5: one scheduler instead of two (also needed for recording N passes, FEAT-7 and the clock in takes) | **B0b** (takes; step 1, the calibration, is verified) |
 | RV-62: allocation in the audio callback | the same hardware session |
-| Closing the Listen part of FEAT-8 / FEAT-10 | A1 |
-| Closing PLAT-1 | A3 |
-| The next release (0.10.6): the passes, the keep-awake, the removed rolling notes | A1, A2 and A3 |
+| Recording N passes (FEAT-8 / FEAT-10, step 3): the Listen part is verified (A1) | nothing: ready to be built |
+| The next release (0.10.6): the passes, the keep-awake, the removed rolling notes, the clock in recording, the report | nothing left but the owner's decision; the count-in fix of the MIDI clock is still to be re-checked on the V31 (B0b, step 8) |
 | Controller features CTL-5 (motor faders), CTL-6 (scribble strips), CTL-7 (a second unit), RUD-4 (grading the sticking) | not checks: they need devices you may not have; leave them until you want them |
 
 ## Already checked (nothing to do)
