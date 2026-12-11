@@ -41,7 +41,7 @@ class Content(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "x.html"
             b.build(out)
-            self.assertEqual(out.read_text(encoding="utf-8"), b.DEFAULT_OUT.read_text(encoding="utf-8"),
+            self.assertEqual(out.read_text(encoding="utf-8").replace("\r\n", "\n"), b.DEFAULT_OUT.read_text(encoding="utf-8").replace("\r\n", "\n"),
                              "docs/owner-checks.html is stale: run python tools/build_owner_checks.py")
 
 
