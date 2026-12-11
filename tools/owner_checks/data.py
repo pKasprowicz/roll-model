@@ -1,0 +1,355 @@
+"""The content of the owner checks: general preparation, the session form and checks A4 to F1
+(the controller checks C1 to C5 are in data_controllers.py).
+
+Source of docs/owner-checks.html. Made from the former docs/owner-checks.md (2026-11-05, updated
+2026-12-11). Only checks that are still open are here; what is done is listed in DONE.
+"""
+from model import attach, check, choice, col, num, page, row, step, table, txt
+from data_controllers import CONTROLLER_CHECKS
+
+UPDATED = "2026-12-11"
+
+SESSION_FIELDS = [
+    txt("date", "Date of the session"),
+    txt("develop_commit", "Develop build: commit (git rev-parse --short HEAD) and the day you built it"),
+    txt("released", "Released build you used, if any (for example 0.10.5)"),
+    txt("computer", "Computer and Windows version"),
+    txt("audio", "Sound output (name) and how it is connected (wired, Bluetooth, USB interface)"),
+    txt("devices", "Devices connected: V31 firmware, controller models and modes, others", long=True),
+]
+
+PREPARATION = [
+    {
+        "title": "The two builds",
+        "body": """
+<p>Some checks need the <b>released 0.10.5</b>, some the <b>current develop build</b>, some compare
+the two. Both print <code>Version 0.10.5</code> on the splash until the next release, so keep them apart
+by <b>folder</b>, not by the version text.</p>""",
+        "items": [
+            "Make a folder <code>C:\\RollModelChecks</code> with two sub-folders, <code>released</code> and <code>develop</code>.",
+            "<b>Released:</b> on <a href='https://github.com/pKasprowicz/roll-model/releases'>the releases page</a> download "
+            "<code>roll-model-v0.10.5-windows-x86_64.zip</code> and unzip it into <code>C:\\RollModelChecks\\released</code>.",
+            "<b>Develop:</b> in the repository folder (PowerShell) build a <b>release</b> build (a debug build is slower and "
+            "makes every timing check meaningless):"
+            "<pre>git checkout develop\ngit pull\ncargo build --release\n"
+            "Copy-Item target\\release\\roll-model.exe C:\\RollModelChecks\\develop\\\n"
+            "Copy-Item examples C:\\RollModelChecks\\develop\\ -Recurse -Force</pre>",
+            "Run <b>one copy at a time</b>: on Windows a MIDI port can be opened by one program only, so a second copy "
+            "says \"could not open\". Both builds read the same settings; the older one ignores what it does not know.",
+        ],
+    },
+    {
+        "title": "Back up, close other programs",
+        "body": "",
+        "items": [
+            "<b>Back up the settings</b> (close the program first to restore):"
+            "<pre>Copy-Item $env:APPDATA\\RollModel C:\\RollModelChecks\\settings-backup -Recurse</pre>"
+            "To go back after a session:"
+            "<pre>Remove-Item $env:APPDATA\\RollModel -Recurse -Force\n"
+            "Copy-Item C:\\RollModelChecks\\settings-backup $env:APPDATA\\RollModel -Recurse</pre>",
+            "<b>Close</b> every other program that uses MIDI or the sound output exclusively: a DAW, a MIDI monitor, the "
+            "controller's vendor software, a browser tab with WebMIDI.",
+            "<b>Do not \"fix\" settings to make a check pass.</b> If something does not work, write down what you saw first, "
+            "then change things.",
+        ],
+    },
+    {
+        "title": "Where things are in the program",
+        "body": """
+<ul>
+<li><b>Tabs</b> (top row): <i>Home, Score, Rudiments, Metronome, Results, Settings</i>. Settings has pages along its top:
+<i>MIDI input, Controller, Timing, Sound, General</i>.</li>
+<li><b>Keys:</b> <code>R</code> record, <code>L</code> listen (again to stop), <code>M</code> metronome, <code>K</code> click
+on/off, <code>Esc</code> stop everything.</li>
+<li><b>Opening a score:</b> <i>Home → 📂 Open score…</i>, or drop a file on the window. The sample is
+<code>examples\\basic_rock_beat.musicxml</code>.</li>
+<li><b>Score and Rudiments tabs:</b> row 1 the transport (⏺ Record, ⏵ Listen, position, zoom, <i>follow</i>, <b>Layout</b>);
+row 2 <i>Measures</i> (on Rudiments: the rudiment, <i>repeats</i>, <i>lead</i>); row 3 <i>tempo</i>, <i>click (K)</i>, <i>notes</i>,
+<b>passes</b>, <i>count-in bars</i>, <i>in Listen</i>, <i>ramp +</i>.</li>
+<li><b>The MIDI input monitor:</b> <i>Settings → MIDI input → Monitor (latest first)</i>: one line per hit,
+<code>ch 10 | note 38 (D2) | vel 96 | pedal 64 | Snare</code>. The controller monitor is on <i>Settings → Controller</i>.</li>
+<li><b>Version:</b> the splash at start-up.</li>
+</ul>""",
+        "items": [],
+    },
+    {
+        "title": "When something goes wrong",
+        "body": """
+<ul>
+<li><code>%APPDATA%\\RollModel\\roll-model.log</code>: problems the sound and MIDI threads reported. <b>Attach it to a failed check</b>
+(each check's last page has an attachment field).</li>
+<li><code>%APPDATA%\\RollModel\\config.txt</code>: the settings, readable text.</li>
+<li>A <b>screenshot</b> (Win + Shift + S): in this page click an attachment box and press <b>Ctrl + V</b> to paste it.</li>
+<li>A <b>fail is as useful as a pass.</b> Write numbers (milliseconds, BPM, note numbers) rather than "a bit late".</li>
+</ul>""",
+        "items": [],
+    },
+]
+
+DONE = [
+    ("A1", "Passes instead of loop (#111, #113)", "2026-12-11, as expected"),
+    ("A2", "The Metronome tab without the rolling notes", "2026-12-11, as expected"),
+    ("A3", "The screen stays awake (#115)", "2026-12-11, as expected; closed"),
+    ("B0", "Calibration through the new scheduler (#88)", "2026-11-06, positive"),
+    ("B0b 1-7", "Takes through the new scheduler (#88)", "2026-12-07: no shift of the click; RV-30 verified, closed"),
+    ("B1", "MIDI input and ports on the V31 (#108)", "2026-11-06, positive (note 76 is not a wood block: corrected)"),
+    ("B2", "Start-up timing (#16)", "2026-11-06, negligible; CD-13 closed as not needed"),
+    ("B4", "The kit by ear (#27)", "2026-11-06, positive"),
+    ("HW-13", "MIDI clock in Listen and Metronome", "2026-11-04, positive"),
+    ("FEAT-7", "MIDI clock in recording (#110)", "2026-11-07, works"),
+]
+
+WAITING = [
+    ("Recording N passes (FEAT-8 / FEAT-10 step 3)", "nothing: ready to be built (the Listen part is verified)"),
+    ("The next release (0.10.6)", "the owner's decision; B0b-8 is the last open check on it"),
+    ("RV-62: allocation in the audio callback", "a hardware session"),
+    ("CTL-5, CTL-6, CTL-7, RUD-4", "not checks: they need devices you may not have"),
+]
+
+CHECKS = []
+
+CHECKS.append(check(
+    "A4", "A. The current build", "The diary site", ["–"], "a browser", "10 min", "telling people about it",
+    "<p>The public development diary is built from <code>develop</code>. This is a read-through by a person: "
+    "<a href='https://pkasprowicz.github.io/roll-model/diary/'>pkasprowicz.github.io/roll-model/diary/</a>. "
+    "<b>Known:</b> the site's start page does not link to the diary until the next release.</p>",
+    ["Open the diary address in a browser (no build, no program)."],
+    [page("Look", [
+        step("list", "The list shows <b>five entries</b>, the newest first; open each, follow the links in them (issues, the manual, the roadmap).",
+             "Every entry opens; no link is dead.", [txt("dead", "Dead or wrong links (address and where)", long=True)]),
+        step("roadmap", "Open <code>/diary/roadmap/</code>: three lists, <b>Now</b>, <b>Next</b>, <b>Later</b>.",
+             "They hold what you expect. (A label change on GitHub — <code>roadmap:now</code>, <code>roadmap:next</code>, "
+             "<code>roadmap:later</code> — shows within a day.)",
+             [txt("roadmap_note", "What is missing or in the wrong list", long=True)]),
+        step("feed", "Open <code>/diary/feed.xml</code> in a feed reader or the browser.", "Five entries with summaries."),
+        step("phone", "Open the diary on a phone, or in a narrow browser window.", "The text is readable; nothing scrolls sideways.",
+             [attach("shot", "Screenshot if something is off")]),
+        step("read", "Read it as a drummer who has never seen the project.",
+             "No sentence is unclear; no claim goes further than what is true.",
+             [txt("wording", "Wording to change (quote the sentence)", long=True)]),
+    ])],
+))
+
+CHECKS.append(check(
+    "B0b", "B. The V31 and your ears", "The MIDI clock's Start at the first beat: silence during the count-in (#110)",
+    ["#110", "#88"], "V31 on USB (or any device that follows an external clock), the develop build made after commit d3e4547",
+    "15 min", "the release 0.10.6",
+    "<p><b>What was wrong.</b> With <i>Start</i> set to <i>at the first beat of the music</i>, the V31's metronome was heard "
+    "<b>during the count-in</b>, because the timing clocks of the count-in were sent before the Start. It is fixed: with that option "
+    "nothing is sent before the first beat (the V31 runs its metronome from the clock alone). The fix has not been heard on the "
+    "device yet. Steps 1 to 7 of the original B0b (takes through the scheduler) are done: no shift of the click, RV-30 verified.</p>"
+    "<p><b>By design:</b> <b>K</b> silences the computer's click only; the clock, and so the V31's metronome, goes on.</p>",
+    ["The develop build, built <b>after</b> the fix (check <code>git log</code> shows <code>d3e4547</code> or later), "
+     "<code>cargo build --release</code>, started from <code>C:\\RollModelChecks\\develop</code>.",
+     "V31 on USB, no other MIDI program running. <i>Settings → MIDI input</i>: the V31 connected.",
+     "<i>Settings → Sound</i>: <b>Send MIDI clock to the MIDI output</b> ticked, the V31 chosen as MIDI output; "
+     "<i>Click through the computer's sound output</i> ticked.",
+     "<i>Home</i> → open <code>basic_rock_beat.musicxml</code>. On the Score tab: <i>count-in bars</i> = 2, <i>click (K)</i> ticked.",
+     "On the V31 turn its metronome <b>off</b>, and its volume up enough to hear it."],
+    [
+        page("Start at the first beat", [
+            step("start", "<i>Settings → Sound → Start</i> = <b>at the first beat of the music</b>. Press <b>⏺ Record (R)</b> and listen "
+                 "through the two count-in bars <b>without playing</b>.",
+                 "The V31 is <b>silent</b> during the count-in (only the computer's click is heard).",
+                 [choice("silent", "The V31 during the count-in was", ["silent", "its metronome was heard", "other"])]),
+            step("first", "Play along. At the first beat of the music:",
+                 "The V31's metronome starts <b>exactly on the first beat</b> and its tempo display shows the take's tempo.",
+                 [choice("starts", "The V31 started", ["on the first beat", "early", "late", "not at all"]),
+                  num("bpm", "Tempo the V31 showed", "BPM")]),
+            step("end", "Let the take end by itself. Then record again and press <b>Esc</b> in the middle.",
+                 "The V31 stops when the take ends, and at once on Esc; nothing sounds afterwards."),
+            step("k", "Record again and press <b>K</b> during the take.",
+                 "The computer's click stops and returns with the next press; the V31's metronome goes on (by design)."),
+        ]),
+        page("Start with the count-in, and Continue", [
+            step("countin", "<i>Start</i> = <b>with the count-in</b>. Record a take.",
+                 "The V31's tempo display shows the tempo during the count-in, runs while you play and stops when the take ends."),
+            step("position", "Tick <i>position</i>. Record from a bar other than 1 (set <i>Measures</i> from, e.g., 3).",
+                 "The V31 goes on from that position (Continue), as in Listen.",
+                 [txt("position_note", "What the V31 showed or did", long=True)]),
+        ]),
+    ],
+))
+
+CHECKS.append(check(
+    "B3", "B. The V31 and your ears", "Rudiments on the V31: double triggers, flams and drags (#15, HW-10)",
+    ["#15"], "the V31, headphones, a quiet room", "45 min", "rudiment tuning, RUD-1 (E1)",
+    "<p>Two things can only be judged by hand and by ear: fast rudiments on a mesh pad (<b>double triggers</b>) and the grace "
+    "notes of flams and drags (<b>spacing and loudness</b>). <i>Extra</i> hits in Results are the double triggers.</p>",
+    ["The develop or the released build, a <b>release</b> build. V31 on USB; <i>Settings → MIDI input</i>: hit a pad, "
+     "the monitor shows the hit and the instrument.",
+     "Headphones on, a quiet room."],
+    [
+        page("A. Double triggers", [
+            step("proc", "<i>Rudiments</i> tab, rudiment <b>#1 Single stroke roll</b>, 60 BPM. <b>Record</b> a take, play cleanly for 8 bars, "
+                 "open <i>Results</i>. Raise the tempo to 120, 160, 200 and repeat. Same for <b>#16 Single paradiddle</b> and "
+                 "<b>#33 Double drag tap</b>.",
+                 "<b>Extra</b> is 0 at tempos that are not too fast for you.",
+                 [table("first_extra", "The first tempo at which extra hits appear", [col("bpm", "first tempo with extras", "number", "BPM"),
+                                                                                       col("none", "none up to 200", "ok")],
+                        [row("r1", "#1 Single stroke roll"), row("r16", "#16 Single paradiddle"), row("r33", "#33 Double drag tap")])],
+                 status=False),
+            step("retrigger", "If extras appear at tempos you do not think are too fast: raise the pad's <b>retrigger</b> or sensitivity "
+                 "on the V31 (a V31 setting, not the program's) by one step and repeat.",
+                 "Extras go away, or you learn the setting is not the cause.",
+                 [txt("setting", "V31 setting you changed (name, from → to)"), txt("effect", "Effect", long=True)], status=False),
+            step("shot", "Screenshot of the Results page of the worst take.", None, [attach("shot", "Results page")], status=False),
+        ]),
+        page("B. By ear (Listen: the button or L)", [
+            step("single", "#1 single stroke roll: listen.", "Even spacing, no accents."),
+            step("flams", "#20 to #24 (flam, flam accent, flam tap, flamacue, flam paradiddle): the grace note should come about 35 ms "
+                 "before the main note, audible but quieter.", "It sounds like a flam.",
+                 [choice("flam", "The grace note is", ["too early (two notes)", "right", "too late (one thick note)"])]),
+            step("drags", "Drags #31 to #33, #36, #37: two grace notes before the main note.", "It sounds like a drag.",
+                 [choice("drag", "The grace notes are", ["too early", "right", "too late"])]),
+            step("rolls", "Rolls #7 to #15: listen to the roll's ending and compare with the PAS chart (see check E1).",
+                 "Each ends as written.", [txt("wrong", "Rolls that end wrongly (numbers)", long=True)]),
+        ]),
+        page("C. The controller on the rudiments (HW-9)", [
+            step("ctl", "Only if you have the controller: with the V31 sending hits as well, turn the encoders on the Rudiments tab "
+                 "(tempo, repeats, lead, rudiment).", "The mapping stays correct while the V31 sends hits.",
+                 [txt("ctl_note", "What went wrong", long=True)]),
+        ]),
+    ],
+))
+
+CHECKS.append(check(
+    "B5", "B. The V31 and your ears", "WAV override and the hi-hat choke (#30, SND-3)", ["#30"],
+    "headphones, one short drum WAV (mono or stereo, 16 or 24 bit), a text file renamed to Snare.wav", "15 min",
+    "closing SND-3",
+    "<p>A WAV file in the sounds folder replaces the built-in sound of that instrument; a damaged file must be reported and the "
+    "built-in sound used. An open hi-hat must be cut off cleanly when the hat closes.</p>", [
+        "<i>Settings → Sound</i> shows the path of the <b>sounds folder</b> (next to the settings file); open it.",
+        "Put your WAV there named exactly <code>Kick.wav</code>. Put the fake <code>Snare.wav</code> (junk text) there too.",
+        "Restart the program."],
+    [page("Steps", [
+        step("kick", "<i>Settings → Sound</i> → ⏵ on <b>Kick</b>.", "You hear <b>your sample</b>, at a level like the built-in sounds.",
+             [choice("kick_level", "Your sample sounds", ["right and levelled", "too quiet", "too loud", "wrong"])]),
+        step("snare", "⏵ on <b>Snare</b>.", "The <b>built-in</b> snare sounds, and the program reports that the file could not be read "
+             "(status line or <code>roll-model.log</code>).",
+             [choice("snare_report", "The damaged file was", ["reported and the built-in sound played", "not reported", "silence"]),
+              attach("log", "roll-model.log if not reported")]),
+        step("choke", "Listen to a score with an <b>open hi-hat followed by a closed one</b> (or hit the open hat on the V31 and press the pedal).",
+             "The open hat is <b>cut off</b> at the moment the hat closes, cleanly (no click or burst).",
+             [choice("choke_clean", "The cut is", ["clean", "clicks", "a burst", "no cut"])]),
+        step("cleanup", "Remove both files from the sounds folder.", "The built-in sounds are back after a restart."),
+    ])],
+))
+
+CHECKS.extend(CONTROLLER_CHECKS)
+
+CHECKS.append(check(
+    "D1", "D. A real mouse", "Mouse and wheel (#29, UI-1)", ["#29"], "a real mouse with a wheel (a touchpad is not the same)", "15 min",
+    "closing UI-1", "<p>Only the keyboard and headless tests have exercised these.</p>",
+    ["A mouse with a wheel, the develop build, the sample score open."],
+    [page("Steps", [
+        step("layout", "<i>Score</i> tab → <b>Layout</b>. Change <i>bars per row</i> (drag, and the wheel over it), <i>start a row at bar</i>, "
+             "<i>new row after a pause</i>. Click outside: the popup closes. Open it again.", "Your values are kept."),
+        step("mixer", "<i>Settings → Sound → Instruments</i>. While <b>Listen</b> plays: <b>Mute</b> the kick, un-mute; <b>Solo</b> the snare, "
+             "un-solo; <b>⏵</b> on several instruments.", "Each button works with one click; each ⏵ sounds on its own."),
+        step("wheel", "Hover a slider and scroll one notch: tempo, volume, count-in, ramp, zoom, the <b>passes</b> box.",
+             "It changes by <b>one step</b> and <b>the page does not scroll</b> at the same time."),
+        step("click", "Click around: tabs, the Home tab's recent scores and the × to remove one, the Settings page tabs.",
+             "Each responds to <b>one click</b>.",
+             [txt("trouble", "Anything that needs two clicks, jumps, scrolls under the wheel, or is too small to hit", long=True)]),
+    ])],
+))
+
+_FLAGGED = [("r7", "#7"), ("r8", "#8"), ("r9", "#9"), ("r10", "#10"), ("r11", "#11"), ("r12", "#12"), ("r13", "#13"), ("r14", "#14"),
+            ("r15", "#15"), ("r30", "#30 Flam drag"), ("r36", "#36 Drag paradiddle #1"), ("r37", "#37 Drag paradiddle #2")]
+
+CHECKS.append(check(
+    "E1", "E. Reading and decisions", "The flagged rudiment rows (#14, RUD-1)", ["#14"], "the PAS chart (PDF)", "30 min",
+    "docs/rudiments.md and the manual's table",
+    "<p><code>docs/rudiments.md</code> lists the 40 PAS rudiments. The rows marked ⚑ were read from a small engraving and the "
+    "<b>note values</b> may be wrong (the sticking was read carefully and is tested).</p>",
+    ["Open the <a href='https://www.coloradomesa.edu/marching-band/documents/rudiments.pdf'>PAS chart</a> (PAS, 1984).",
+     "Open <code>docs/rudiments.md</code> next to it (in the repository or on GitHub)."],
+    [page("Compare the flagged rows", [
+        step("rows", "For each flagged row find the rudiment in the chart and compare <b>only the note values</b> (eighth, sixteenth, "
+             "the closing note of a roll). Tick <i>right</i>, or write the correct values in the chart's own words "
+             "(\"eighth, then four sixteenths\").", None,
+             [table("rows", "Rudiment rows", [col("ok", "the catalogue is right", "ok"), col("correct", "the correct values", "text")],
+                    [row(r, name) for r, name in _FLAGGED])], status=False),
+    ])],
+))
+
+CHECKS.append(check(
+    "E2", "E. Reading and decisions", "The bar numbering (#31, UI-2)", ["#31"], "a decision", "5 min", "UI-2",
+    "<p>Bars drawn in the score show their <b>printed number</b> (repeated after unrolling repeats). The Measures sliders and "
+    "<i>start a row at bar</i> count by <b>position</b>. Open a score with repeats to see it: after a repeat the picture and the "
+    "slider values differ.</p>", [],
+    [page("Decide", [step("decision", "Which should it be?", None, [
+        choice("pick", "Decision", ["(a) show both numbers on the bars", "(b) make the sliders use the printed numbers",
+                                   "(c) leave it and explain it in the manual"]),
+        txt("why", "Why (optional)")], status=False)])],
+))
+
+CHECKS.append(check(
+    "E3", "E. Reading and decisions", "The name (#36, NAME-1)", ["#36"], "web searches", "30 min", "the wide release",
+    "<p>THE ROLL MODEL is a registered US trademark (Tune Up Fitness Worldwide, Inc.; Jill Miller's book and method), a different "
+    "field; class 41 (education) may overlap. Nothing was checked in the EU or elsewhere. This is not legal advice; if the overlap "
+    "matters to you, ask a trademark lawyer.</p>", [],
+    [page("Search", [
+        step("us", "<a href='https://tmsearch.uspto.gov/'>USPTO</a>: search \"roll model\"; look at live entries in classes <b>9</b> (software), "
+             "<b>28</b> and <b>41</b>.", None, [txt("us_f", "Owner, goods, status", long=True)], status=False),
+        step("eu", "<a href='https://www.tmdn.org/tmview/'>TMview</a>: \"roll model\" and \"rollmodel\". UK: "
+             "<a href='https://www.gov.uk/search-for-trademark'>gov.uk trademark search</a>.", None,
+             [txt("eu_f", "Findings", long=True)], status=False),
+        step("web", "The web, GitHub and app stores: \"Roll Model\" with <i>drum, rudiments, metronome, practice app</i>.", None,
+             [txt("web_f", "Any product in music or education (links)", long=True)], status=False),
+        step("dom", "Domains and handles you would want (<code>rollmodel.app</code> and the like).", None,
+             [txt("dom_f", "Free / taken", long=True)], status=False),
+    ]), page("Decide", [step("decision", "A rename touches the repository, the crates, the manual, the developer guide and the diary: "
+                             "it becomes its own task.", None,
+                             [choice("pick", "Decision", ["keep the name", "rename"]), txt("new", "New name, if any")], status=False)])],
+))
+
+CHECKS.append(check(
+    "E4", "E. Reading and decisions", "The local folder (#37, NAME-2)", ["#37"], "a decision", "1 min", "NAME-2",
+    "<p>Rename <code>D:\\projects\\DrumTutor</code> to match the program? Best done between sessions, with no editor or AI session "
+    "open in the folder; old transcripts will no longer find their paths.</p>", [],
+    [page("Decide", [step("decision", "Rename the folder?", None, [choice("pick", "Decision", ["yes", "no", "later"])], status=False)])],
+))
+
+_PROGRAMS = [("mscore", "MuseScore 4", "File → Export → <i>MusicXML</i> (choose the drum part only)"),
+             ("gp", "Guitar Pro 8", "File → Export → <i>MusicXML</i>"),
+             ("sib", "Sibelius", "File → Export → <i>MusicXML</i>"),
+             ("dorico", "Dorico", "File → Export → <i>MusicXML</i>")]
+
+CHECKS.append(check(
+    "E5", "E. Reading and decisions", "Your own exports (#56, IMP-5)", ["#56"], "MuseScore, Guitar Pro, Sibelius, Dorico (as many as you have)",
+    "30 min", "the manual's list of programs; IMP-7",
+    "<p>If the export route fails for your files, IMP-7 (a direct reader) wakes up; otherwise it stays parked. "
+    "<b>Do not commit scores that are copyrighted songs.</b></p>", [],
+    [page(name, [step(pid, f"Export a drum part as MusicXML ({how}). In Roll Model: <i>Home → 📂 Open score…</i>. Check bar by bar against the "
+                      "original: every <b>instrument on the right line</b>, <b>repeats and endings</b>, the <b>tempo</b> and the "
+                      "<b>time signature</b>, <b>grace notes</b>, nothing <b>missing or doubled</b>.",
+                      "It opens and looks like the original. Mark <i>skipped</i> if you do not have the program.",
+                      [txt(pid + "_err", "Error message, or what is wrong (bar number and what)", long=True),
+                       attach(pid + "_shot", "Screenshot of the problem")])])
+     for pid, name, how in _PROGRAMS],
+))
+
+CHECKS.append(check(
+    "F1", "F. Other machines", "Linux and macOS (#51, AUD-14)", ["#51"], "those machines", "1 h each", "AUD-14",
+    "<p>Does it build, play and what latency does the system give? Do each machine you have; mark the other <i>skipped</i>. "
+    "The screen keep-awake is Windows-only until these machines are tried.</p>", [],
+    [page(name, [
+        step(mid + "_build", "<b>Build.</b> " + build, "It builds.", [txt(mid + "_os", "Distribution / version, machine")]),
+        step(mid + "_run", "<b>Run</b> <code>target/release/roll-model</code>: the splash shows. Open the sample score; press <b>Listen</b>, then "
+             "<b>M</b> (metronome). <i>Settings → Sound</i> shows the open output and its rate.",
+             "You hear the music and the click.", [txt(mid + "_out", "Output name and rate")]),
+        step(mid + "_lat", "<b>Latency</b> (needs an output wired back to an input): "
+             "<pre>cargo run --release --example audio_latency -- list\n"
+             "cargo run --release --example audio_latency -- run \"&lt;part of the output name&gt;\" \"&lt;part of the input name&gt;\" 40</pre>"
+             "Turn the loopback level so the clicks are clear but the printed peak does not clip.",
+             "A latency number.", [num(mid + "_ms", "Latency", "ms")]),
+        step(mid + "_buf", "<b>A fixed buffer size.</b> The engine accepts any block size; is the system's buffer smaller than Windows' 22 ms floor? "
+             "Do not change code, just report.", None,
+             [txt(mid + "_host", "Audio host (ALSA / PipeWire / CoreAudio) and whether <code>BufferSize::Fixed</code> is honoured", long=True)],
+             status=False),
+    ]) for mid, name, build in [("linux", "Linux", "<code>sudo apt install libasound2-dev pkg-config</code> (or your system's equivalent), then "
+                                 "<code>cargo build --release</code>."),
+                                ("mac", "macOS", "<code>cargo build --release</code>.")]],
+))

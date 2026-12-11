@@ -35,7 +35,7 @@ impl DrumApp {
             }
         });
         for w in &warnings {
-            ui.label(RichText::new(format!("⚠ {w}")).small().color(theme::AMBER));
+            widgets::note(ui, format!("⚠ {w}"), theme::AMBER);
         }
         // Three plain rows (sliders don't wrap inside `horizontal_wrapped`), drawn larger than the
         // rest of the UI because they are used with the mouse from a drum stool. Slider captions
@@ -157,19 +157,13 @@ impl DrumApp {
             {
                 self.press(Action::Notes);
             }
-            let mut looping = self.playback.looping();
-            if ui
-                .checkbox(&mut looping, "loop")
-                .on_hover_text("Repeat the selected measures in Listen until it is stopped. Switching it off lets the current round finish.")
-                .changed()
-            {
-                self.press(Action::Loop);
-            }
+            ui.label("passes");
+            widgets::passes(ui, &mut self.cfg.passes);
             widgets::Slider::new("count-in bars", &mut self.cfg.count_in_bars, limits::COUNT_IN_BARS.range()).show(ui);
             ui.checkbox(&mut self.cfg.listen_count_in, "in Listen")
                 .on_hover_text("Start Listen with the count-in too. A recording always has one; switch this off to hear the music at once.");
             widgets::Slider::new("ramp +", &mut self.cfg.ramp_percent, limits::RAMP_PERCENT.range()).suffix(" %").zero_text("off").show(ui)
-                .on_hover_text("With loop on, Listen gets faster by this many per cent of the written tempo every few passes (up to three times the starting tempo). Takes effect at the next start.");
+                .on_hover_text("With more than one pass, Listen gets faster by this many per cent of the written tempo every few passes (up to three times the starting tempo). Takes effect at the next start.");
             if self.cfg.ramp_percent > 0 {
                 widgets::Slider::new("every", &mut self.cfg.ramp_passes, limits::RAMP_PASSES.range()).suffix(" passes").show(ui);
             }
@@ -226,14 +220,14 @@ impl DrumApp {
             widgets::hint(ui, "· click a measure to start there, shift+click to set the end · mouse wheel over a slider fine-tunes it");
             if let Some(fit) = self.view.fit_bars {
                 let msg = format!("· {} bars per row do not fit at this width: showing {fit}", self.cfg.bars_per_row);
-                ui.label(RichText::new(msg).small().color(theme::AMBER));
+                widgets::note(ui, msg, theme::AMBER);
             }
         });
         // On a line of its own: it grows while the trigger waits for the second hit.
         if let Some(TriggerHint { text, armed }) = self.trigger_hint() {
             let (color, text) =
                 if armed { (theme::GREEN, format!("{text}: waiting for the second hit")) } else { (ui.visuals().weak_text_color(), text) };
-            ui.label(RichText::new(text.trim_start_matches("· ")).small().color(color));
+            widgets::note(ui, text.trim_start_matches("· "), color);
         }
         ui.separator();
 

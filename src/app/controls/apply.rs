@@ -1,7 +1,7 @@
 //! What a controller command does in the application: the state the lights show, and every action.
 
 use super::super::{DrumApp, Source, Tab};
-use crate::config::{limits, Config, MAX_LANE_GAIN};
+use crate::config::{limits, Config, Passes, MAX_LANE_GAIN};
 use crate::controller::{self, Action, Command, State, GROUPS};
 use crate::practice::{nudged_volume, register_tap, shifted_range, worst_measure, Direction};
 use crate::practice_tempo::PracticeTempo;
@@ -30,8 +30,23 @@ fn locked_by_recording(action: Action) -> bool {
             | Action::BrowseScores
             | Action::Repeats
             | Action::Lead
+            | Action::Passes
             | Action::BrowseRudiments
     )
+}
+
+/// Where a number of passes is on a fader or a ring: one pass at the bottom, unlimited at the top.
+fn passes_position(passes: Passes) -> f32 {
+    match passes {
+        Passes::Count(n) => (n.clamp(1, Passes::MAX) - 1) as f32 / Passes::MAX as f32,
+        Passes::Unlimited => 1.0,
+    }
+}
+
+/// The number of passes a fader position stands for.
+fn passes_at(x: f32) -> Passes {
+    let steps = (x.clamp(0.0, 1.0) * Passes::MAX as f32).round() as i32;
+    Passes::ONCE.stepped(steps)
 }
 
 impl DrumApp {
@@ -66,7 +81,7 @@ impl DrumApp {
             record: self.take_running(),
             listen: self.playback.is_listening(),
             click: c.metronome_during_take,
-            looping: self.playback.looping(),
+            looping: self.cfg.passes.is_repeating(),
             notes: self.playback.notes(),
             metronome: self.metro_run.is_running(),
             tempo: tempo.clamp(0.0, 1.0),
@@ -78,6 +93,7 @@ impl DrumApp {
             bars_per_row: limits::BARS_PER_ROW.unit(c.bars_per_row),
             repeats: (c.rudiment_repeats - 1) as f32 / (MAX_REPEATS - 1) as f32,
             lead: Lead::ALL.iter().position(|l| *l == self.rudiment_lead()).unwrap_or(0) as f32 / (Lead::ALL.len() - 1) as f32,
+            passes: passes_position(c.passes),
             ..Default::default()
         };
         if self.source == Source::Rudiments {
@@ -147,7 +163,9 @@ impl DrumApp {
                 self.stop_all_sound();
             }
             Action::Click => self.cfg.metronome_during_take = !self.cfg.metronome_during_take,
-            Action::Loop if !running => self.playback.toggle_looping(),
+            Action::Loop if !running => {
+                self.cfg.passes = if self.cfg.passes.is_repeating() { Passes::ONCE } else { Passes::Unlimited };
+            }
             Action::Notes if !running => self.playback.toggle_notes(),
             Action::Metronome if !running => {
                 if self.metro_run.is_running() {
@@ -205,6 +223,7 @@ impl DrumApp {
             | Action::Gain(_)
             | Action::Repeats
             | Action::Lead
+            | Action::Passes
             | Action::BrowseScores
             | Action::BrowseRudiments => {}
         }
@@ -252,6 +271,10 @@ impl DrumApp {
             Action::Lead => {
                 self.step_lead(one);
                 self.view.status = format!("{} hand leads", self.rudiment_lead().label());
+            }
+            Action::Passes => {
+                self.cfg.passes = self.cfg.passes.stepped(steps);
+                self.view.status = format!("{} passes", self.cfg.passes.label());
             }
             Action::BrowseRudiments => self.step_rudiment(one),
             // A range with no measures has nothing to move.
@@ -311,6 +334,10 @@ impl DrumApp {
             Action::Lead => {
                 self.rud.lead = Some(Lead::ALL[(x * (Lead::ALL.len() - 1) as f32).round() as usize]);
                 self.ensure_rudiment();
+            }
+            Action::Passes => {
+                self.cfg.passes = passes_at(x);
+                self.view.status = format!("{} passes", self.cfg.passes.label());
             }
             Action::Gain(i) => self.set_group_gain(i as usize, x * MAX_LANE_GAIN),
             // A range with no measures has nothing to set.
@@ -404,7 +431,7 @@ impl DrumApp {
             Some(Some(m)) => {
                 self.practice.range_from = m;
                 self.practice.range_to = m;
-                self.playback.set_looping(true);
+                self.cfg.passes = Passes::Unlimited;
                 self.status_range();
                 self.start_listen();
             }

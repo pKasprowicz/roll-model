@@ -145,10 +145,10 @@ fn switches_and_tabs() {
     let click = app.cfg.metronome_during_take;
     app.apply_command(Command::Press(Action::Click));
     assert_eq!(app.cfg.metronome_during_take, !click);
-    assert!(app.playback.notes() && !app.playback.looping());
+    assert!(app.playback.notes() && !app.cfg.passes.is_repeating());
     app.apply_command(Command::Press(Action::Loop));
     app.apply_command(Command::Press(Action::Notes));
-    assert!(!app.playback.notes() && app.playback.looping());
+    assert!(!app.playback.notes() && app.cfg.passes.is_repeating());
     let s = app.controller_state();
     assert!(s.looping && !s.notes && !s.record && !s.listen && !s.metronome);
 
@@ -269,10 +269,10 @@ fn the_keys_and_the_controller_buttons_follow_the_same_rules() {
     press_key(&mut app, egui::Key::R);
     assert!(app.take_running());
     // The modes cannot be changed while the take records, by key or by button.
-    let looping = app.playback.looping();
+    let passes = app.cfg.passes;
     press_key(&mut app, egui::Key::M);
     app.apply_command(Command::Press(Action::Loop));
-    assert!(!app.metro_run.is_running() && app.playback.looping() == looping);
+    assert!(!app.metro_run.is_running() && app.cfg.passes == passes);
     assert!(app.take_running());
     press_key(&mut app, egui::Key::R);
     assert!(!app.take_running(), "R stops the recording like the Record button");
@@ -331,7 +331,7 @@ fn loop_worst_bar_and_discard_need_a_take() {
     let mut app = app_with_score();
     app.apply_command(Command::Press(Action::LoopWorstBar));
     assert_eq!(app.view.status, "Record a take first.");
-    assert!(!app.playback.looping());
+    assert!(!app.cfg.passes.is_repeating());
     app.apply_command(Command::Press(Action::DiscardTake));
     let mut closed = DrumApp::with_config(Config::default());
     closed.apply_command(Command::Press(Action::Record));
@@ -383,4 +383,110 @@ fn a_run_has_a_count_in_only_when_asked_for() {
     assert_eq!(app.plan_run(true).unwrap().count_in_beats, beats);
     assert_eq!(app.plan_run(false).unwrap().count_in_beats, 0, "this is what Listen asks for when its count-in is off");
     assert!(app.cfg.listen_count_in, "Listen has one by default");
+}
+
+#[test]
+fn the_passes_are_stepped_and_set_by_the_controller_and_follow_the_recording_lock() {
+    use crate::config::Passes;
+    let mut app = app_with_score();
+    assert_eq!(app.cfg.passes, Passes::ONCE);
+    app.apply_command(Command::Turn(Action::Passes, 2));
+    assert_eq!(app.cfg.passes, Passes::Count(3));
+    assert_eq!(app.view.status, "3 passes");
+    app.apply_command(Command::Turn(Action::Passes, -10));
+    assert_eq!(app.cfg.passes, Passes::ONCE, "it stops at one");
+    app.apply_command(Command::Set(Action::Passes, 1.0));
+    assert_eq!(app.cfg.passes, Passes::Unlimited, "the top of a fader is unlimited");
+    assert_eq!(app.view.status, "unlimited passes");
+    assert_eq!(app.controller_state().level(Action::Passes), Some(1.0));
+    app.apply_command(Command::Set(Action::Passes, 0.0));
+    assert_eq!(app.cfg.passes, Passes::ONCE);
+    assert_eq!(app.controller_state().level(Action::Passes), Some(0.0));
+    app.apply_command(Command::Turn(Action::Passes, 1));
+    assert_eq!(app.controller_state().level(Action::Passes), Some(1.0 / Passes::MAX as f32));
+    // The loop button goes between one pass and unlimited (from more than one, it goes back to one).
+    app.cfg.passes = Passes::ONCE;
+    app.apply_command(Command::Press(Action::Loop));
+    assert_eq!(app.cfg.passes, Passes::Unlimited);
+    app.apply_command(Command::Press(Action::Loop));
+    assert_eq!(app.cfg.passes, Passes::ONCE);
+    // A recording locks the count like the other settings of the run.
+    app.cfg.click_midi = false;
+    press_key(&mut app, egui::Key::R);
+    assert!(app.take_running());
+    app.apply_command(Command::Turn(Action::Passes, 3));
+    app.apply_command(Command::Set(Action::Passes, 1.0));
+    assert_eq!(app.cfg.passes, Passes::ONCE);
+}
+
+#[test]
+fn a_take_has_its_clicks_on_a_player_of_its_own_that_goes_once_whatever_the_passes_are() {
+    use crate::config::Passes;
+    let mut app = app_with_score();
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    app.cfg.passes = Passes::Count(3);
+    app.cfg.metronome_during_take = true;
+    press_key(&mut app, egui::Key::R);
+    assert!(app.take_running());
+    assert!(app.take_clicks.is_some(), "the count-in and clicks are being played");
+    let control = app.playback.take_control();
+    assert_eq!(control.passes(), Passes::ONCE, "the take is one pass: the passes of Listen are not its own");
+    assert!(control.click());
+    // The click switch follows the setting, while the take records.
+    press_key(&mut app, egui::Key::K);
+    assert!(!app.cfg.metronome_during_take);
+    app.sync_control();
+    assert!(!app.playback.take_control().click());
+    press_key(&mut app, egui::Key::Escape);
+    assert!(!app.take_running());
+    assert!(app.take_clicks.is_none(), "the clicks stop with the take");
+}
+
+#[test]
+fn the_report_of_a_take_names_the_build_the_take_the_sound_and_the_grading() {
+    let mut app = app_with_score();
+    assert!(app.take_report().is_none(), "no take, no report");
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    app.cfg.latency_ms = 45.0;
+    press_key(&mut app, egui::Key::R);
+    assert!(app.take_running());
+    press_key(&mut app, egui::Key::Escape);
+    let text = app.take_report().expect("a take was made");
+    for want in [
+        "== Program\nVersion: ",
+        "Build: ",
+        "Written (UTC): 20",
+        "== Take\nTake: 1",
+        "Tempo: ",
+        "== Sound\nAudio output: ",
+        "Latency compensation: 45 ms",
+        "MIDI clock: off",
+        "== Grading\nPerfect within: ",
+        "== Result",
+        "== Every note",
+    ] {
+        assert!(text.contains(want), "missing {want:?} in\n{text}");
+    }
+}
+
+#[test]
+fn the_results_tab_draws_a_graded_take_with_its_buttons_under_the_rating() {
+    use crate::app::take::StopReason;
+    let mut app = app_with_score();
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    press_key(&mut app, egui::Key::R);
+    let tol = app.cfg.tol;
+    let take = app.practice.take.as_mut().expect("a take began");
+    assert!(take.finish(StopReason::Completed, &tol, std::time::Instant::now()));
+    assert!(take.report().evaluated > 0, "every note of a take that ended is graded, a missed one too");
+    let ctx = egui::Context::default();
+    for _ in 0..2 {
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| app.results_tab(ui));
+        });
+    }
+    assert!(app.take_report().is_some());
 }

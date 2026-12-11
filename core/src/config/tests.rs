@@ -65,7 +65,6 @@ fn roundtrip() {
         metro_bpm: 133.5,
         metro_beats: 7,
         metro_sub: Subdivision::Triplets,
-        metro_preview: false,
         hihat_cc_max: 90,
         controller_preset: "Behringer X-Touch Mini".into(),
         controller_port: "X-TOUCH".into(),
@@ -295,4 +294,50 @@ fn the_midi_clock_is_off_by_default_and_its_start_is_stored_by_name() {
         "an unknown name keeps the default"
     );
     assert!(!Config::from_text("latency_ms = 5\n").midi_clock, "an old file loads");
+}
+
+#[test]
+fn the_setting_of_the_removed_metronome_preview_is_ignored_in_an_old_file() {
+    let c = Config::from_text("metro_preview = true\nmetro_bpm = 90\n");
+    assert_eq!(c.metro_bpm, 90.0, "the rest of the file is read");
+}
+
+#[test]
+fn the_number_of_passes_steps_from_one_to_unlimited_and_is_stored_by_name() {
+    assert_eq!(Config::default().passes, Passes::ONCE);
+    assert!(!Passes::ONCE.is_repeating() && Passes::Count(2).is_repeating() && Passes::Unlimited.is_repeating());
+    // The pass after the one with this index.
+    assert!(!Passes::ONCE.more_after(0));
+    assert!(Passes::Count(3).more_after(0) && Passes::Count(3).more_after(1) && !Passes::Count(3).more_after(2));
+    assert!(Passes::Unlimited.more_after(1_000_000));
+    // Steps stop at both ends, and one past the most is unlimited.
+    assert_eq!(Passes::ONCE.stepped(-1), Passes::ONCE);
+    assert_eq!(Passes::ONCE.stepped(1), Passes::Count(2));
+    assert_eq!(Passes::Count(Passes::MAX).stepped(1), Passes::Unlimited);
+    assert_eq!(Passes::Unlimited.stepped(1), Passes::Unlimited);
+    assert_eq!(Passes::Unlimited.stepped(-1), Passes::Count(Passes::MAX));
+    assert_eq!(Passes::ONCE.stepped(500), Passes::Unlimited);
+    // A new session keeps a count and drops unlimited.
+    assert_eq!(Passes::Count(4).at_start(), Passes::Count(4));
+    assert_eq!(Passes::Unlimited.at_start(), Passes::ONCE);
+    // A count outside the range is kept in it.
+    assert_eq!(Passes::new(0), Passes::ONCE);
+    assert_eq!(Passes::new(1000), Passes::Count(Passes::MAX));
+    // In the file: the number or the word; nonsense keeps the default.
+    for (passes, text) in [(Passes::Count(4), "passes = 4"), (Passes::Unlimited, "passes = unlimited")] {
+        let c = Config { passes, ..Config::default() };
+        assert!(c.to_text().contains(text), "{}", c.to_text());
+        assert_eq!(Config::from_text(&c.to_text()).passes, passes);
+    }
+    assert_eq!(Config::from_text("passes = many\n").passes, Passes::ONCE);
+    assert_eq!(Config::from_text("passes = 500\n").passes, Passes::Count(Passes::MAX));
+}
+
+#[test]
+fn keeping_the_screen_awake_is_on_by_default_and_a_file_without_it_keeps_it_on() {
+    assert!(Config::default().keep_awake);
+    assert!(Config::from_text("latency_ms = 5\n").keep_awake, "an old file has no line for it");
+    let off = Config { keep_awake: false, ..Config::default() };
+    assert!(off.to_text().contains("keep_awake = false"));
+    assert!(!Config::from_text(&off.to_text()).keep_awake);
 }

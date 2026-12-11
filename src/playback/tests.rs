@@ -2,7 +2,12 @@ use std::cell::{Cell, RefCell};
 
 use super::*;
 use crate::analysis::expected_notes;
+use crate::analysis::Expected;
+use crate::config::Passes;
+use crate::config::Subdivision;
 use crate::import::{import_bytes, ImportOptions};
+use crate::log::Log;
+use crate::score::Dynamic;
 use crate::synth::SAMPLE_RATE;
 use crate::units::Seconds;
 
@@ -62,6 +67,8 @@ fn opts() -> PlayOptions {
         drum_notes: [(Lane::Kick, 36), (Lane::Snare, 38)].into_iter().collect(),
         ramp: Ramp::default(),
         clock: Some(ClockOptions { start: crate::config::ClockStart::CountIn, position: false }),
+        label: "test",
+        log: Log::default(),
     }
 }
 
@@ -77,48 +84,6 @@ fn play(cue: &Cue, opts: &PlayOptions, control: &SoundSwitches) -> Vec<Ev> {
     let mut sink = Fake::default();
     dispatch(cue, Instant::now(), opts, control, &mut sink);
     sink.events
-}
-
-#[test]
-fn cues_are_ordered_and_clicks_lead_at_ties() {
-    let mut ghost = note(Lane::Snare, 1.0);
-    ghost.dynamic = Dynamic::Ghost;
-    let mut accent = note(Lane::Crash1, 0.0);
-    accent.dynamic = Dynamic::Accent;
-    let c = cues(
-        &[ghost, accent, note(Lane::Kick, 0.0)],
-        &[Click { t: Seconds(-1.0), accent: true }, Click { t: Seconds(0.0), accent: true }, Click { t: Seconds(1.0), accent: false }],
-    );
-    let times: Vec<f64> = c.iter().map(|c| c.t).collect();
-    assert_eq!(times, vec![-1.0, 0.0, 0.0, 0.0, 1.0, 1.0]);
-    assert_eq!(c[1].sound, Sound::Click { level: ClickLevel::Accent }); // the click, then the two notes
-    assert_eq!(c[2].sound, Sound::Drum { lane: Lane::Crash1, velocity: 120 });
-    assert_eq!(c[3].sound, Sound::Drum { lane: Lane::Kick, velocity: 90 });
-    assert_eq!(c[4].sound, Sound::Click { level: ClickLevel::Beat });
-    assert_eq!(c[5].sound, Sound::Drum { lane: Lane::Snare, velocity: 45 });
-}
-
-#[test]
-fn metronome_bar_has_an_accent_beats_and_soft_subdivisions() {
-    let (bar, len) = metronome_cues(120.0, 3, Subdivision::Eighths);
-    assert!((len - 1.5).abs() < 1e-9, "three beats at 120 BPM");
-    let levels: Vec<ClickLevel> = bar
-        .iter()
-        .map(|c| match c.sound {
-            Sound::Click { level } => level,
-            _ => panic!("only clicks"),
-        })
-        .collect();
-    use ClickLevel::*;
-    assert_eq!(levels, [Accent, Sub, Beat, Sub, Beat, Sub]);
-    let times: Vec<f64> = bar.iter().map(|c| c.t).collect();
-    for (got, want) in times.iter().zip([0.0, 0.25, 0.5, 0.75, 1.0, 1.25]) {
-        assert!((got - want).abs() < 1e-9, "{got} vs {want}");
-    }
-    assert_eq!(metronome_cues(60.0, 4, Subdivision::None).0.len(), 4);
-    assert_eq!(metronome_cues(60.0, 4, Subdivision::Triplets).0.len(), 12);
-    assert_eq!(metronome_cues(60.0, 2, Subdivision::Sixteenths).0.len(), 8);
-    assert_eq!(metronome_cues(60.0, 0, Subdivision::None).0.len(), 1, "at least one beat");
 }
 
 #[test]
@@ -275,10 +240,10 @@ fn one_pass_plays_everything_once_and_reports_done() {
 #[test]
 fn looping_repeats_until_switched_off_and_finishes_the_pass() {
     let c = SoundSwitches::new();
-    c.set_looping(true);
+    c.set_passes(Passes::Unlimited);
     let cues = [click(-0.02), drum(Lane::Kick, 0.0), click(0.02)];
     let clock = ManualClock::new();
-    clock.at(Duration::from_millis(255), || c.set_looping(false));
+    clock.at(Duration::from_millis(255), || c.set_passes(Passes::ONCE));
     let ev = run_fake(&clock, &cues, 0.05, &c, &AtomicBool::new(false));
     let count_ins = ev.iter().filter(|e| matches!(e, Ev::MidiClick(_))).count();
     let kicks = ev.iter().filter(|e| matches!(e, Ev::MidiDrum(36, _))).count();
@@ -289,9 +254,34 @@ fn looping_repeats_until_switched_off_and_finishes_the_pass() {
 }
 
 #[test]
+fn a_number_of_passes_plays_exactly_that_many_and_the_count_in_once() {
+    for n in [1u32, 2, 3, 5] {
+        let c = SoundSwitches::new();
+        c.set_passes(Passes::Count(n));
+        let cues = [click(-0.02), drum(Lane::Kick, 0.0), click(0.02)];
+        let ev = run_fake(&ManualClock::new(), &cues, 0.05, &c, &AtomicBool::new(false));
+        let kicks = ev.iter().filter(|e| matches!(e, Ev::MidiDrum(36, _))).count();
+        assert_eq!(kicks, n as usize, "{n} passes");
+        assert_eq!(ev.iter().filter(|e| matches!(e, Ev::MidiClick(_))).count(), n as usize + 1, "a click for each pass and the count-in");
+        assert!(c.music_done() && ev.last() == Some(&Ev::MusicEnded));
+    }
+}
+
+#[test]
+fn the_number_of_passes_can_be_lowered_while_it_plays_and_the_pass_then_running_is_the_last() {
+    let c = SoundSwitches::new();
+    c.set_passes(Passes::Count(50));
+    let clock = ManualClock::new();
+    clock.at(Duration::from_millis(255), || c.set_passes(Passes::Count(2)));
+    let ev = run_fake(&clock, &[drum(Lane::Kick, 0.0)], 0.05, &c, &AtomicBool::new(false));
+    let kicks = ev.iter().filter(|e| matches!(e, Ev::MidiDrum(36, _))).count();
+    assert!(kicks < 50, "it stopped well before the count was reached: {kicks}");
+}
+
+#[test]
 fn stopping_ends_the_loop_at_once() {
     let c = SoundSwitches::new();
-    c.set_looping(true);
+    c.set_passes(Passes::Unlimited);
     let stop = AtomicBool::new(false);
     let clock = ManualClock::new();
     clock.at(Duration::from_millis(150), || stop.store(true, Ordering::Relaxed));
@@ -350,7 +340,7 @@ fn sample_score_renders_a_note_at_every_onset() {
             .unwrap()
             .score;
     let expected = expected_notes(&score, 0, score.measures().len() - 1, 1.0);
-    let clicks = score.click_track(0, score.measures().len() - 1, 1.0, 4, true);
+    let clicks = score.click_track(0, score.measures().len() - 1, 1.0, 4, crate::score::Clicks::WithBeats);
     let all = cues(&expected, &clicks);
     let lead = 2.4; // one count-in bar at 100 BPM
     let out = mix(&all, lead, 1.0);
@@ -423,9 +413,9 @@ impl Sink for Stamps<'_> {
 #[test]
 fn the_player_squeezes_the_later_passes_of_a_ramp() {
     let c = SoundSwitches::new();
-    c.set_looping(true);
+    c.set_passes(Passes::Unlimited);
     let clock = ManualClock::new();
-    clock.at(Duration::from_millis(330), || c.set_looping(false));
+    clock.at(Duration::from_millis(330), || c.set_passes(Passes::ONCE));
     let mut o = opts();
     // Passes of 100 ms, 50 ms, then 33 ms (the limit of three times).
     o.ramp = Ramp { every: 1, step: 1.0 };
@@ -459,7 +449,7 @@ struct Early<'a> {
     told: Vec<(Instant, Instant)>,
     due: Option<Instant>,
     flushed_at: Vec<(Instant, Instant)>,
-    /// Switches looping off once this many cues were handed over.
+    /// Goes back to a single pass once this many cues were handed over.
     stop_after: Option<(Arc<SoundSwitches>, usize)>,
 }
 
@@ -469,7 +459,7 @@ impl Sink for Early<'_> {
         self.due = Some(when + Duration::from_millis(20));
         if let Some((control, n)) = &self.stop_after {
             if self.told.len() >= *n {
-                control.set_looping(false);
+                control.set_passes(Passes::ONCE);
             }
         }
     }
@@ -562,7 +552,7 @@ fn the_first_cue_of_a_looped_pass_is_handed_over_ahead_of_its_time_too() {
     // The bar of the metronome loops; its first click used to be handed over exactly at its time,
     // because the player waited for the end of the pass before it began the next one.
     let control = SoundSwitches::new();
-    control.set_looping(true);
+    control.set_passes(Passes::Unlimited);
     let clock = ManualClock::new();
     let mut sink = Early {
         clock: &clock,
@@ -644,10 +634,10 @@ fn a_run_sends_start_then_the_ticks_and_ends_with_the_end_of_the_music() {
 #[test]
 fn a_looping_metronome_sends_start_once_and_goes_on_ticking() {
     let c = SoundSwitches::new();
-    c.set_looping(true);
+    c.set_passes(Passes::Unlimited);
     let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None).0, metronome_clock(600.0, 1));
     let clock = ManualClock::new();
-    clock.at(Duration::from_millis(460), || c.set_looping(false));
+    clock.at(Duration::from_millis(460), || c.set_passes(Passes::ONCE));
     let ev = run_fake(&clock, &bar, 0.1, &c, &AtomicBool::new(false));
     let messages = clock_events(&ev);
     assert_eq!(messages.iter().filter(|m| **m == ClockMsg::Start).count(), 1, "later passes do not start it again");
@@ -657,11 +647,80 @@ fn a_looping_metronome_sends_start_once_and_goes_on_ticking() {
 #[test]
 fn stopping_a_run_tells_the_sink_so_the_clock_can_be_stopped() {
     let c = SoundSwitches::new();
-    c.set_looping(true);
+    c.set_passes(Passes::Unlimited);
     let stop = AtomicBool::new(false);
     let clock = ManualClock::new();
     clock.at(Duration::from_millis(150), || stop.store(true, Ordering::Relaxed));
     let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None).0, metronome_clock(600.0, 1));
     let ev = run_fake(&clock, &bar, 0.1, &c, &stop);
     assert_eq!(ev.last(), Some(&Ev::MusicEnded));
+}
+
+#[test]
+fn a_take_like_run_with_a_clocked_count_in_sends_start_before_its_first_tick() {
+    use crate::config::ClockStart;
+    use crate::score::{Click, TempoMap};
+    use crate::units::Quarters;
+    let tempo = TempoMap::constant(1200.0); // fast: the count-in must start less than a quarter of a second before the run
+    let opts_clock = ClockOptions { start: ClockStart::CountIn, position: false };
+    let clicks: Vec<Click> = (0..4).map(|k| Click { t: Seconds(-0.05 * f64::from(4 - k)), accent: k == 0 }).collect();
+    let clock = clock_cues(&tempo, Quarters(0.0), Quarters(2.0), 1.0, Quarters(4.0), &opts_clock);
+    let cues = with_clock(click_cues(&clicks), clock);
+    let c = SoundSwitches::new();
+    let ev = run_fake(&ManualClock::new(), &cues, 0.2, &c, &AtomicBool::new(false));
+    let clock = clock_events(&ev);
+    assert_eq!(clock.first(), Some(&ClockMsg::Start), "{clock:?}");
+    assert_eq!(clock.iter().filter(|m| **m == ClockMsg::Tick).count(), (4 + 2) * 24, "the count-in and the two quarters");
+    assert_eq!(ev.last(), Some(&Ev::MusicEnded));
+}
+
+fn device_sink(log: Log) -> DeviceSink {
+    DeviceSink {
+        engine: None,
+        run: 0,
+        kit: BTreeMap::new(),
+        clicks: None,
+        midi: None,
+        held: Vec::new(),
+        clock_running: false,
+        click_note: 76,
+        click_channel: 9,
+        drum_channel: 9,
+        click_delay: Duration::ZERO,
+        drum_delay: Duration::ZERO,
+        errors: ErrorLog::default(),
+        log,
+        label: "take",
+        ticks: 0,
+        no_output_said: false,
+    }
+}
+
+#[test]
+fn a_run_says_in_the_log_what_the_clock_did_and_when_there_was_no_output_for_it() {
+    let dir = roll_model_core::testing::TempDir::new("trace");
+    let path = dir.path().join("roll-model.log");
+    let mut sink = device_sink(Log::at(Some(path.clone())));
+    let now = Instant::now();
+    sink.midi_clock(ClockMsg::Start, now);
+    for _ in 0..5 {
+        sink.midi_clock(ClockMsg::Tick, now);
+    }
+    sink.music_ended();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("take: MIDI clock Start"), "{text}");
+    assert!(text.contains("no MIDI output open"), "said, since the run had no output: {text}");
+    assert_eq!(text.matches("no MIDI output open").count(), 1, "once");
+    assert!(text.contains("MIDI clock Stop after 5 timing clocks"), "{text}");
+}
+
+#[test]
+fn ticks_that_were_never_started_are_said_too() {
+    let dir = roll_model_core::testing::TempDir::new("trace2");
+    let path = dir.path().join("roll-model.log");
+    let mut sink = device_sink(Log::at(Some(path.clone())));
+    sink.midi_clock(ClockMsg::Tick, Instant::now());
+    sink.music_ended();
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("never started"), "{text}");
 }

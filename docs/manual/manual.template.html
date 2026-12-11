@@ -114,7 +114,7 @@
 <thead><tr><th>Where</th><th>Set</th></tr></thead>
 <tbody>
 <tr><td><em>Settings &rarr; Sound &rarr; MIDI output</em></td><td>The module's port.</td></tr>
-<tr><td><em>Metronome</em></td><td>Switch <em>Click through the sound card</em> off, send the click to the MIDI output: channel 10 and a note that no pad uses, such as 76 (a wood block).</td></tr>
+<tr><td><em>Metronome</em></td><td>Switch <em>Click through the sound card</em> off, send the click to the MIDI output: channel 10 and a note that no pad of your kit uses. What the note sounds like depends on the kit: 76 is only the starting value, so try a few notes until you hear a click you like.</td></tr>
 <tr><td><em>Listening</em></td><td>Switch the sound card off and send the notes to the MIDI output on channel 10: the module plays its own kit.</td></tr>
 </tbody></table>
 <p>Calibrate as it is. The number will be small, because it covers only the MIDI path.</p>
@@ -208,7 +208,7 @@ cargo build --release --no-default-features          # without the sound card (d
   <text x="22" y="68" opacity=".8">Heading, title of the score or rudiment</text>
   <rect x="22" y="78" width="716" height="64" rx="6" fill="currentColor" opacity=".08"/>
   <text x="32" y="98">Record &middot; Listen &middot; position &middot; zoom &middot; follow &middot; Layout</text>
-  <text x="32" y="118">Range / repeats &middot; tempo &middot; click &middot; notes &middot; loop &middot; count-in</text>
+  <text x="32" y="118">Range / repeats &middot; tempo &middot; click &middot; notes &middot; passes &middot; count-in</text>
   <text x="32" y="136" opacity=".7">Colour legend and hints</text>
   <rect x="22" y="152" width="716" height="130" rx="6" fill="none" stroke="currentColor" opacity=".35"/>
   <line x1="40" y1="180" x2="730" y2="180" stroke="currentColor" opacity=".6"/><line x1="40" y1="190" x2="730" y2="190" stroke="currentColor" opacity=".6"/><line x1="40" y1="200" x2="730" y2="200" stroke="currentColor" opacity=".6"/>
@@ -257,8 +257,8 @@ cargo build --release --no-default-features          # without the sound card (d
 <tr><td><em>tempo</em></td><td>25&ndash;150 % of the written tempo, with the resulting BPM next to it. The score's own tempo changes are respected.</td></tr>
 <tr><td><em>click (K)</em></td><td>Switches the metronome on or off at any moment, also while playing or recording. The count-in always sounds.</td></tr>
 <tr><td><em>notes</em></td><td>Plays the notes of the score in Listen. Switch them off to use Listen as a click track of the selected bars.</td></tr>
-<tr><td><em>loop</em></td><td>Repeats the selected bars in Listen until you stop it. Unticking it lets the current round finish.</td></tr>
-<tr><td><em>ramp +</em></td><td>A tempo ramp for Listen with <em>loop</em> on: the tempo rises by this many per cent of the written tempo every <em>every</em> passes (2 passes at 80 %, then 85 %, and so on), up to three times the starting tempo. The label next to the Listen button shows the tempo in force. Set at the next start of Listen; <em>off</em> by default.</td></tr>
+<tr><td><em>passes</em></td><td>How many times Listen goes through the selected bars (or the rudiment): 1 to 99, or <em>unlimited</em> at the top, then it stops by itself. Drag the number or type it. Lowering it while Listen plays lets the current round finish. A count is remembered between sessions; <em>unlimited</em> is not, the program starts with it off.</td></tr>
+<tr><td><em>ramp +</em></td><td>A tempo ramp for Listen with more than one pass: the tempo rises by this many per cent of the written tempo every <em>every</em> passes (2 passes at 80 %, then 85 %, and so on), up to three times the starting tempo. The label next to the Listen button shows the tempo in force. Set at the next start of Listen; <em>off</em> by default.</td></tr>
 <tr><td><em>count-in bars</em></td><td>0&ndash;2 bars of clicks before the music (and before recording).</td></tr>
 <tr><td><em>in Listen</em></td><td>Whether Listen starts with the count-in too. Switch it off to hear the music at once; a recording always has the count-in.</td></tr>
 </tbody></table>
@@ -365,8 +365,6 @@ cargo build --release --no-default-features          # without the sound card (d
 <li>Changes while it runs take effect after a moment.</li>
 </ul>
 <p>The metronome plays through the click output chosen on <em>Settings &rarr; Sound</em> (the sound card and/or MIDI) and uses the click volume.</p>
-<h3>Rolling preview</h3>
-<p>Below the lights, the <strong>rolling preview</strong> scrolls notes past a fixed line, so you can play along with the click. With a score or rudiment loaded it shows the practice range (repeating at the metronome's tempo, the first note arriving on the first beat); with none it shows the click pattern of the bar. <em>Match score tempo and bar</em> sets the tempo and the beats per bar to the score's so the click lines up with the bars. <em>Show the notes</em> hides the preview.</p>
 </section>
 
 <section id="results">
@@ -388,6 +386,8 @@ cargo build --release --no-default-features          # without the sound card (d
 <tr><td>Hands</td><td>(Rudiments) strokes, offset and velocity per hand.</td></tr>
 <tr><td>Session history</td><td>Every take since the program started: measures (or rudiment), BPM, score, accuracy, timing and extras. Not saved when you quit.</td></tr>
 </tbody></table>
+<h3>Text report</h3>
+<p><em>Save report&hellip;</em> (and <em>Copy report</em>, which puts the same text on the clipboard) writes the statistics of the take on the Results tab as plain text, for comparing takes made with two builds or two settings. It has: the program (version, release or debug build, the time), the take (what, measures, tempo, hits, matching window, count-in), the sound (audio output, latency compensation, the click paths, the MIDI output delay, the MIDI clock) and the grading tolerances; then the figures of the Results tab; the <strong>offsets of the matched hits</strong> (smallest, 10 %, median, 90 %, largest, and the mean of the first, second and last third of the take, which shows a drift or a shift); the figures <strong>by instrument</strong> and <strong>by measure</strong>; the feedback; and <strong>every note</strong> with its expected and played time, offset, velocity and grade.</p>
 <h3>CSV export</h3>
 <p><em>Export take as CSV&hellip;</em> saves the take with one row per expected note and one per extra hit. Columns: <code>measure, beat, instrument, expected_ms, played_ms, offset_ms, midi_note, velocity, grade</code>.</p>
 </section>
@@ -433,7 +433,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <ul>
 <li><strong>Audio output:</strong> the sound card used for the click, Listen and calibration. A change applies the next time sound starts; with <em>System default</em> chosen that includes a change of the default output in Windows (a Listen that is already playing stays on the output it began on). If the chosen device is not connected, the system default is used and a message says so. Once a sound has played, the page shows the open output, its rate and the delay the driver reports, with the 22 ms buffer Windows adds on top, as "at least" that much (the real delay is longer, and the page shows your calibrated latency next to it), and counts sounds that came too late (the computer is too busy for the output). The click and the built-in drums start at their exact moment, so their timing does not wobble with the size of the audio buffer.</li>
 <li><strong>MIDI output:</strong> the port that receives the click and the notes of Listen when they are sent over MIDI, such as the V31 or Windows' <em>Microsoft GS Wavetable Synth</em>.</li>
-<li><strong>Metronome:</strong> click through the sound card (with volume) and/or send it to the MIDI output (note and channel). Sending the click to the V31 (channel 10, an unmapped note such as 76, a wood block) puts it in your headphones with no computer-audio latency.</li>
+<li><strong>Metronome:</strong> click through the sound card (with volume) and/or send it to the MIDI output (note and channel). Sending the click to the V31 (channel 10, a note that no pad of your kit uses; what it sounds like depends on the kit, so try a few notes) puts it in your headphones with no computer-audio latency.</li>
 <li><strong>Listening:</strong> play Listen through the sound card (built-in drum sounds, volume) and/or send the notes to the MIDI output on a channel (default 10), so the V31 plays its own kit.</li>
 <li><strong>Instruments:</strong> the mixer (see <a href="#sound">Sound and instrument mixer</a>).</li>
 </ul>
@@ -556,7 +556,7 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <thead><tr><th>Kind</th><th>Names</th></tr></thead>
 <tbody>
 <tr><td>Buttons</td><td><code>record listen stop click loop notes metronome next_tab loop_worst_bar range_back range_forward tap_tempo tempo_down tempo_up discard_take tempo_reset open_score prev_rudiment next_rudiment shift</code>, and <code>mute N</code>, <code>solo N</code>, <code>audition N</code> for mixer strips 1&ndash;8</td></tr>
-<tr><td>Values (encoder with <code>rel</code>, or a fader)</td><td><code>tempo range_from range_to click_volume music_volume count_in bars_per_row repeats lead</code>, and <code>gain N</code></td></tr>
+<tr><td>Values (encoder with <code>rel</code>, or a fader)</td><td><code>tempo range_from range_to click_volume music_volume count_in bars_per_row repeats lead passes</code>, and <code>gain N</code></td></tr>
 <tr><td>Only turned (need <code>rel</code>)</td><td><code>score</code> (recent scores), <code>rudiment</code> (the rudiments)</td></tr>
 <tr><td>Lights</td><td><code>record listen stop click loop notes metronome shift</code>, <code>mute N</code>, <code>solo N</code></td></tr>
 <tr><td>Rings</td><td>any of the values, including <code>repeats</code> and <code>lead</code></td></tr>
@@ -613,13 +613,12 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <h3>MIDI clock</h3>
 <p>A device that can follow an external clock (the V31's own metronome and patterns, a looper, a DAW) can run at the tempo of the score. Switch on <em>Settings &rarr; Sound &rarr; Send MIDI clock to the MIDI output</em> and the program sends, to the chosen MIDI output, 24 timing clocks to every quarter note, a <strong>Start</strong> before the first of them and a <strong>Stop</strong> when the music ends or you stop it. It follows the tempo as it is played: the tempo changes of the score, the practice tempo, the ramp and the tempo of the metronome. Nothing is sent while nothing plays.</p>
 <ul>
-<li><strong>Start</strong> goes out <em>with the count-in</em> (the device runs through it) or <em>at the first beat of the music</em>; the count-in is clocked in both cases.</li>
+<li><strong>Start</strong> goes out <em>with the count-in</em> (the device runs through it) or <em>at the first beat of the music</em>. In the second case nothing is sent during the count-in, because a device may run its own metronome from the clock alone; in the first the count-in is clocked.</li>
 <li><strong>Position</strong> (off by default): when Listen starts from a later bar, send its position (Song Position Pointer) and <em>Continue</em> instead of <em>Start</em>, for a device that has a pattern or a song to jump into.</li>
 <li>When Listen loops, the clock goes on ticking and Start is not sent again at each pass.</li>
 <li>The clock and the click are separate switches; either, or both, may be on. The clock is delayed like the click is, by the latency compensation, so that the device's beat is heard with the computer's.</li>
-<li>Takes do not send the clock yet (they have a scheduler of their own); Listen and the Metronome tab do.</li>
+<li>A <strong>recording</strong> sends it too: <em>Start</em> goes out as set above (the count-in is clocked only when it is set to go with it), and <em>Stop</em> when the take ends or you stop it. Switching the click off (<kbd>K</kbd>) does not stop the clock.</li>
 </ul>
-<div class="callout warn"><strong class="label">Not tried on a device yet</strong>The messages and their timing are tested with a fake output; trying it with the V31 is still to be done, so the choices above may change.</div>
 <h3>Instrument mixer</h3>
 <p>On <em>Settings &rarr; Sound</em>, every instrument has a <strong>volume</strong>, a <strong>mute</strong> and a <strong>solo</strong> (solo is not saved), live while Listen plays, and a play button that sounds it on its own. An open hi-hat is cut off when the hi-hat is closed.</p>
 <h3>Your own sounds</h3>
@@ -688,9 +687,10 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <tr><td><code>trigger_enabled</code>, <code>trigger_first</code>, <code>trigger_second</code></td><td>Start trigger: on or off, and the two instruments (names as in <code>map.Name</code>)</td></tr>
 <tr><td><code>keyboard_input</code>, <code>zoom</code>, <code>expand_repeats</code></td><td>General</td></tr>
 <tr><td><code>bars_per_row</code>, <code>layout_align_bar</code>, <code>break_at_pause</code></td><td>Score layout</td></tr>
+<tr><td><code>keep_awake</code></td><td>Keep the screen awake while the program is open (Windows)</td></tr>
 <tr><td><code>recent</code> (repeated)</td><td>Recent scores, newest first</td></tr>
 <tr><td><code>layout</code> (repeated)</td><td>Row layout of a score: bars per row, the bar that starts a row, and the file</td></tr>
-<tr><td><code>metro_bpm</code>, <code>metro_beats</code>, <code>metro_sub</code>, <code>metro_preview</code>, <code>metro_ramp_bpm</code>, <code>metro_ramp_bars</code></td><td>Metronome tab</td></tr>
+<tr><td><code>metro_bpm</code>, <code>metro_beats</code>, <code>metro_sub</code>, <code>metro_ramp_bpm</code>, <code>metro_ramp_bars</code></td><td>Metronome tab</td></tr>
 <tr><td><code>ramp_percent</code>, <code>ramp_passes</code></td><td>Tempo ramp of Listen</td></tr>
 <tr><td><code>controller_preset</code>, <code>controller_port</code></td><td>Control surface</td></tr>
 <tr><td><code>rudiment</code>, <code>rudiment_repeats</code>, <code>rudiment_nard_only</code>, <code>rudiment_ladder</code></td><td>Rudiments tab</td></tr>

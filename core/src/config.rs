@@ -36,6 +36,10 @@ pub struct Config {
     /// 0 = off) every `ramp_passes` passes.
     pub ramp_percent: u32,
     pub ramp_passes: usize,
+    /// How many times Listen goes through the selected measures before it stops.
+    pub passes: Passes,
+    /// Keep the screen awake (and the computer from sleeping) while the program is open.
+    pub keep_awake: bool,
     pub click_audio: bool,
     pub click_volume: f32,
     pub click_midi: bool,
@@ -80,8 +84,6 @@ pub struct Config {
     pub metro_bpm: f32,
     pub metro_beats: u32,
     pub metro_sub: Subdivision,
-    /// Show the loaded score rolling by on the Metronome tab.
-    pub metro_preview: bool,
     /// The free metronome gets faster by `metro_ramp_bpm` (0 = off) every `metro_ramp_bars` bars.
     pub metro_ramp_bpm: u32,
     pub metro_ramp_bars: usize,
@@ -151,6 +153,8 @@ impl Default for Config {
             break_at_pause: true,
             ramp_percent: 0,
             ramp_passes: 2,
+            passes: Passes::ONCE,
+            keep_awake: true,
             click_audio: true,
             click_volume: 0.5,
             click_midi: false,
@@ -178,7 +182,6 @@ impl Default for Config {
             metro_bpm: 100.0,
             metro_beats: 4,
             metro_sub: Subdivision::None,
-            metro_preview: true,
             metro_ramp_bpm: 0,
             metro_ramp_bars: 4,
             controller_preset: DEFAULT_CONTROLLER.to_string(),
@@ -415,6 +418,96 @@ impl Subdivision {
     }
 }
 
+/// How many times a run goes through the selected measures before it stops by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Passes {
+    /// This many (1 to `Passes::MAX`).
+    Count(u32),
+    /// Until it is stopped.
+    Unlimited,
+}
+
+impl Passes {
+    /// A single pass: what "loop off" was.
+    pub const ONCE: Passes = Passes::Count(1);
+    /// The most a count can be; one more step is `Unlimited`.
+    pub const MAX: u32 = 99;
+
+    /// `n` passes, kept in 1 to `MAX`.
+    pub fn new(n: u32) -> Passes {
+        Passes::Count(n.clamp(1, Passes::MAX))
+    }
+
+    /// What a new session starts with: a count is kept, `Unlimited` is not (it was the loop switch,
+    /// which always started off, and a program that plays on for ever at the first Listen surprises).
+    pub fn at_start(self) -> Passes {
+        match self {
+            Passes::Unlimited => Passes::ONCE,
+            counted => counted,
+        }
+    }
+
+    /// Whether another pass follows the one with this index (the first is 0).
+    pub fn more_after(self, pass: usize) -> bool {
+        match self {
+            Passes::Count(n) => pass + 1 < n as usize,
+            Passes::Unlimited => true,
+        }
+    }
+
+    /// Whether the run goes over the measures more than once, which is what "loop" was.
+    pub fn is_repeating(self) -> bool {
+        self != Passes::ONCE
+    }
+
+    /// `by` steps up (or down): 1, 2, ... `MAX`, then `Unlimited`; it stops at both ends.
+    pub fn stepped(self, by: i32) -> Passes {
+        let position = match self {
+            Passes::Count(n) => n.clamp(1, Passes::MAX) as i64,
+            Passes::Unlimited => i64::from(Passes::MAX) + 1,
+        };
+        let moved = (position + i64::from(by)).clamp(1, i64::from(Passes::MAX) + 1);
+        if moved > i64::from(Passes::MAX) {
+            Passes::Unlimited
+        } else {
+            Passes::Count(moved as u32)
+        }
+    }
+
+    /// Its name on the screen.
+    pub fn label(self) -> String {
+        match self {
+            Passes::Count(n) => n.to_string(),
+            Passes::Unlimited => "unlimited".to_string(),
+        }
+    }
+
+    /// Its text in the settings file: the number, or `unlimited`.
+    pub fn name(self) -> String {
+        self.label()
+    }
+
+    pub fn from_name(text: &str) -> Option<Passes> {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("unlimited") {
+            return Some(Passes::Unlimited);
+        }
+        text.parse::<u32>().ok().map(Passes::new)
+    }
+}
+
+/// A number of passes by name.
+struct PassesName;
+
+impl Setting<Passes> for PassesName {
+    fn read(&self, slot: &mut Passes, text: &str) {
+        *slot = Passes::from_name(text).unwrap_or(*slot);
+    }
+    fn write(&self, value: &Passes) -> String {
+        value.name()
+    }
+}
+
 /// Where the MIDI clock's Start goes out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClockStart {
@@ -528,6 +621,8 @@ const KEYS: &[Key] = &[
     key!("break_at_pause", c.break_at_pause, Flag),
     key!("ramp_percent", c.ramp_percent, within(limits::RAMP_PERCENT)),
     key!("ramp_passes", c.ramp_passes, within(limits::RAMP_PASSES)),
+    key!("passes", c.passes, PassesName),
+    key!("keep_awake", c.keep_awake, Flag),
     key!("click_audio", c.click_audio, Flag),
     key!("click_volume", c.click_volume, within(limits::CLICK_VOLUME)),
     key!("click_midi", c.click_midi, Flag),
@@ -550,7 +645,6 @@ const KEYS: &[Key] = &[
     key!("metro_bpm", c.metro_bpm, within(limits::METRO_BPM)),
     key!("metro_beats", c.metro_beats, number(1, 12)),
     key!("metro_sub", c.metro_sub, SubdivisionName),
-    key!("metro_preview", c.metro_preview, Flag),
     key!("metro_ramp_bpm", c.metro_ramp_bpm, within(limits::METRO_RAMP_BPM)),
     key!("metro_ramp_bars", c.metro_ramp_bars, within(limits::METRO_RAMP_BARS)),
     key!("controller_preset", c.controller_preset, Text),

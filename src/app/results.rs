@@ -58,8 +58,16 @@ pub(super) fn histogram(ui: &mut egui::Ui, dts: &[f64], window_ms: f64) {
     p.text(egui::pos2(plot.right(), rect.bottom()), egui::Align2::RIGHT_BOTTOM, format!("late +{half:.0} ms"), f, weak);
 }
 
+/// What a click on the Results tab asked for.
+enum TakeOutput {
+    Csv,
+    SaveReport,
+    CopyReport,
+}
+
 impl DrumApp {
     pub(super) fn results_tab(&mut self, ui: &mut egui::Ui) {
+        let mut asked: Option<TakeOutput> = None;
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let Some(take) = self.practice.take.as_ref() else {
                 ui.label("Record a take on the Score or Rudiments tab to see the analysis here.");
@@ -76,6 +84,22 @@ impl DrumApp {
                     ui.label(RichText::new(format!("{:.1} / 100", r.overall)).size(24.0).strong());
                     ui.label(format!("Take {}{} · {}", take.number(), if take.is_running() { " (in progress)" } else { "" }, take.label()));
                 });
+            });
+            // Right under the rating: a click only says what is asked; it is done once the take is no longer borrowed.
+            ui.horizontal(|ui| {
+                if ui.button("💾 Export take as CSV…").clicked() {
+                    asked = Some(TakeOutput::Csv);
+                }
+                if ui
+                    .button("📝 Save report…")
+                    .on_hover_text("The statistics of this take, the settings it was made with and every note, as a text file")
+                    .clicked()
+                {
+                    asked = Some(TakeOutput::SaveReport);
+                }
+                if ui.button("📋 Copy report").on_hover_text("The same text, to paste somewhere").clicked() {
+                    asked = Some(TakeOutput::CopyReport);
+                }
             });
             ui.add_space(6.0);
             egui::Grid::new("metrics").num_columns(2).striped(true).show(ui, |ui| {
@@ -158,11 +182,6 @@ impl DrumApp {
                 });
             }
 
-            ui.add_space(8.0);
-            if ui.button("💾 Export take as CSV…").clicked() {
-                self.export_csv();
-            }
-
             if !self.practice.history.is_empty() {
                 ui.add_space(8.0);
                 ui.heading("Session history");
@@ -184,6 +203,17 @@ impl DrumApp {
                 });
             }
         });
+        match asked {
+            Some(TakeOutput::Csv) => self.export_csv(),
+            Some(TakeOutput::SaveReport) => self.save_report(),
+            Some(TakeOutput::CopyReport) => {
+                if let Some(text) = self.take_report() {
+                    ui.ctx().copy_text(text);
+                    self.view.status = "The report of the take is on the clipboard".into();
+                }
+            }
+            None => {}
+        }
     }
 
     pub(super) fn export_csv(&mut self) {
@@ -195,6 +225,105 @@ impl DrumApp {
         };
         let s = crate::export::take_csv(score, take.expected(), take.hits(), take.report());
         match std::fs::write(&path, s) {
+            Ok(()) => self.view.status = format!("Saved {}", path.display()),
+            Err(e) => self.view.error = Some(format!("Could not save: {e}")),
+        }
+    }
+
+    /// The text report of the take on the Results tab: the program, the take, the sound and the grading
+    /// settings, then the statistics (`export::take_report_text`).
+    pub(super) fn take_report(&self) -> Option<String> {
+        let (take, score) = (self.practice.take.as_ref()?, self.practice.score.as_ref()?);
+        let c = &self.cfg;
+        let line = |k: &str, v: String| (k.to_string(), v);
+        let onoff = |on: bool| if on { "on" } else { "off" }.to_string();
+        let output = match self.audio.info() {
+            Some(i) => format!(
+                "{} at {} Hz{}",
+                i.device,
+                i.rate,
+                i.latency_ms.map_or(String::new(), |l| format!(", the driver reports {l:.1} ms"))
+            ),
+            None => "not open".to_string(),
+        };
+        let latency = if c.latency_ms > 0.0 {
+            format!(
+                "{:.0} ms{}",
+                c.latency_ms,
+                if c.latency_is_stale(crate::audio::ENGINE_GENERATION) { " (set with an earlier audio engine)" } else { "" }
+            )
+        } else {
+            "none".to_string()
+        };
+        let facts = crate::export::ReportFacts {
+            sections: vec![
+                (
+                    "Program".into(),
+                    vec![
+                        line("Version", env!("CARGO_PKG_VERSION").to_string()),
+                        line("Build", if cfg!(debug_assertions) { "debug" } else { "release" }.to_string()),
+                        line("Written (UTC)", crate::log::timestamp()),
+                    ],
+                ),
+                (
+                    "Take".into(),
+                    vec![
+                        line("Take", take.number().to_string()),
+                        line("What", take.label().to_string()),
+                        line("Measures", take.range_text(score)),
+                        line("Tempo", format!("{:.1} BPM", take.bpm(score))),
+                        line("Hits recorded", take.hits().len().to_string()),
+                        line("Matching window", format!("{:?}", take.window())),
+                        line("Count-in bars", c.count_in_bars.to_string()),
+                    ],
+                ),
+                (
+                    "Sound".into(),
+                    vec![
+                        line("Audio output", output),
+                        line("Latency compensation", latency),
+                        line("Click through the computer's sound output", onoff(c.click_audio)),
+                        line(
+                            "Click as a MIDI note",
+                            if c.click_midi {
+                                format!("on, note {} channel {} to \"{}\"", c.click_note, c.click_channel, c.midi_out_port)
+                            } else {
+                                "off".into()
+                            },
+                        ),
+                        line("MIDI output delay", format!("{:.0} ms", self.output_delay().as_secs_f64() * 1000.0)),
+                        line(
+                            "MIDI clock",
+                            if c.midi_clock {
+                                format!("on, to \"{}\", start {}", c.midi_out_port, c.midi_clock_start.name())
+                            } else {
+                                "off".into()
+                            },
+                        ),
+                        line("Click switch (K) during the take", onoff(c.metronome_during_take)),
+                    ],
+                ),
+                (
+                    "Grading".into(),
+                    vec![
+                        line("Perfect within", format!("{:.0} ms", c.tol.perfect_ms)),
+                        line("Good within", format!("{:.0} ms", c.tol.good_ms)),
+                        line("Hit window", format!("{:.0} ms", c.tol.window_ms)),
+                    ],
+                ),
+            ],
+        };
+        Some(crate::export::take_report_text(&facts, score, take.expected(), take.hits(), take.report()))
+    }
+
+    pub(super) fn save_report(&mut self) {
+        let Some(text) = self.take_report() else { return };
+        let number = self.practice.take.as_ref().map_or(0, |t| t.number());
+        let Some(path) = rfd::FileDialog::new().add_filter("Text", &["txt"]).set_file_name(format!("take_{number}_report.txt")).save_file()
+        else {
+            return;
+        };
+        match std::fs::write(&path, text) {
             Ok(()) => self.view.status = format!("Saved {}", path.display()),
             Err(e) => self.view.error = Some(format!("Could not save: {e}")),
         }

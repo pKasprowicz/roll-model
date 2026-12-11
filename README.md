@@ -29,6 +29,10 @@ python3 tools/build_devguide.py    # writes target/devguide/roll-model-developer
 
 If a refactoring renames an item the guide shows, that command fails and names the snippet to update.
 
+## Development diary
+
+What changed, what is being worked on and what may come, for people who use the program: <https://pkasprowicz.github.io/roll-model/diary/>, with a feed and a roadmap that is made from the issue labels (`roadmap:now`, `roadmap:next`, `roadmap:later`, `idea`). Entries are Markdown files in `docs/diary/`; see `docs/diary/README.md`. Have an idea? Use the *Idea* issue form.
+
 Both are published on GitHub Pages, behind a start page that links to them (<https://pkasprowicz.github.io/roll-model/>). `python3 tools/build_site.py` builds that site into `target/site/`; the `Pages` workflow deploys it whenever `main` changes, and `main` only receives releases, so it shows the latest release. The release files are built as before.
 
 ## Build and run
@@ -104,7 +108,7 @@ Next to the tempo on the Score tab there are three switches that work **while it
 
 ## Metronome
 
-The **Metronome** tab is a click track that needs no score: tempo, beats per bar, subdivision (eighths, triplets, sixteenths) and volume, with one light per beat. `M` starts and stops it. The first beat of each bar is accented and subdivisions are softer. Its notes roll by below the lights: the click pattern of the bar, or with a score loaded its practice range below the lights as a staff, repeating at the metronome's tempo so you can play the notes along with the click; **Match score tempo and bar** sets the tempo and beats per bar to the score's. Changes while it runs take effect after a moment. It plays through the click output chosen on **Settings → Sound** (the sound card and/or MIDI).
+The **Metronome** tab is a click track that needs no score: tempo, beats per bar, subdivision (eighths, triplets, sixteenths) and volume, with one light per beat. `M` starts and stops it. The first beat of each bar is accented and subdivisions are softer. Changes while it runs take effect after a moment. It plays through the click output chosen on **Settings → Sound** (the sound card and/or MIDI).
 
 ## Controller (Mackie Control, X-Touch)
 
@@ -227,7 +231,6 @@ What counts as the public interface: the settings file keys, the CSV export colu
 | `src/midi.rs` | MIDI input capture and output (midir), and the control surface's port |
 | `core/src/controller/` | Control surfaces: messages, presets, which control does what, lights (no MIDI port, no GUI) |
 | `presets/` | The built-in controller presets (text files) |
-| `src/metronome.rs` | Count-in/metronome thread (audio and/or MIDI click) |
 | `src/playback.rs` | "Listen" and the free metronome: plays notes and clicks on one thread (sound card and/or MIDI) |
 | `src/control.rs` | Settings shared with the sound threads so they can change while playing (click, notes, loop, volumes) |
 | `src/synth.rs` | The built-in software drum kit (one synthesised sample per instrument) and the WAV override loader |

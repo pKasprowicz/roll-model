@@ -48,6 +48,8 @@ pub(super) struct Polled {
     pub(super) restart: bool,
     /// Problems the sound thread reported.
     pub(super) errors: Vec<String>,
+    /// The music came to its end (the last pass was played), as against being stopped.
+    pub(super) finished: bool,
 }
 
 pub(super) struct Playback {
@@ -56,7 +58,6 @@ pub(super) struct Playback {
     player: Option<Player>,
     /// Live switches of Listen (the click switch is `cfg.metronome_during_take`).
     notes: bool,
-    looping: bool,
     /// Range and tempo changed while listening, and since when: restarts once it settles.
     restart: Debounce<ListenKey>,
     /// Shared with the sound threads of Listen and of takes.
@@ -66,6 +67,8 @@ pub(super) struct Playback {
     /// One instrument played from the mixer; it has its own control so it never disturbs Listen.
     audition: Option<Player>,
     audition_control: Arc<SoundSwitches>,
+    /// The clicks of a take: the click switch and volume follow the settings, one pass whatever `passes` says.
+    take_control: Arc<SoundSwitches>,
 }
 
 impl Playback {
@@ -74,12 +77,12 @@ impl Playback {
             listen: None,
             player: None,
             notes: true,
-            looping: false,
             restart: Debounce::default(),
             control: SoundSwitches::new(),
             solo: BTreeSet::new(),
             audition: None,
             audition_control: SoundSwitches::new(),
+            take_control: SoundSwitches::new(),
         }
     }
 
@@ -95,20 +98,8 @@ impl Playback {
         self.notes
     }
 
-    pub(super) fn looping(&self) -> bool {
-        self.looping
-    }
-
     pub(super) fn toggle_notes(&mut self) {
         self.notes = !self.notes;
-    }
-
-    pub(super) fn toggle_looping(&mut self) {
-        self.looping = !self.looping;
-    }
-
-    pub(super) fn set_looping(&mut self, on: bool) {
-        self.looping = on;
     }
 
     /// The switches the sound threads of Listen and of takes read.
@@ -117,6 +108,11 @@ impl Playback {
     }
 
     /// The switches of the instrument played from the mixer.
+    /// The switches the clicks of a take read.
+    pub(super) fn take_control(&self) -> &Arc<SoundSwitches> {
+        &self.take_control
+    }
+
     pub(super) fn audition_control(&self) -> &Arc<SoundSwitches> {
         &self.audition_control
     }
@@ -164,7 +160,8 @@ impl Playback {
     /// One look at Listen, every frame. `signature` is what Listen would play now: when it differs
     /// from what runs, and has for `delay`, `restart` says so.
     pub(super) fn poll(&mut self, signature: Option<ListenKey>, now: Instant, delay: Duration) -> Polled {
-        if self.listen.is_some() && self.control.music_done() {
+        let finished = self.listen.is_some() && self.control.music_done();
+        if finished {
             self.listen = None; // the music is over; the last notes may still ring
         }
         // A change of the range or the tempo restarts it, without the count-in, once it has settled
@@ -174,15 +171,15 @@ impl Playback {
             _ => None,
         };
         if self.restart.poll(wanted, now, delay) {
-            return Polled { restart: true, errors: Vec::new() };
+            return Polled { restart: true, errors: Vec::new(), finished };
         }
-        let Some(player) = self.player.as_ref() else { return Polled::default() };
+        let Some(player) = self.player.as_ref() else { return Polled { finished, ..Polled::default() } };
         let errors = player.take_errors();
         if player.is_finished() {
             self.listen = None;
             self.player = None;
         }
-        Polled { restart: false, errors }
+        Polled { restart: false, errors, finished }
     }
 
     /// An instrument is played from the mixer; the one before it is cut off.
@@ -268,17 +265,16 @@ mod tests {
         p.listen = Some(listen(key(1)));
         assert!(p.is_listening());
         p.control.set_music_done(true);
-        p.poll(None, Instant::now(), DELAY);
+        assert!(p.poll(None, Instant::now(), DELAY).finished, "it says the music came to its end");
         assert!(!p.is_listening());
     }
 
     #[test]
     fn the_switches_and_the_solo_set_are_kept_here() {
         let mut p = Playback::new();
-        assert!(p.notes() && !p.looping());
+        assert!(p.notes());
         p.toggle_notes();
-        p.toggle_looping();
-        assert!(!p.notes() && p.looping());
+        assert!(!p.notes());
         p.set_soloed(Lane::Ride, true);
         assert!(p.is_soloed(Lane::Ride) && !p.is_soloed(Lane::Kick));
         p.clear_solo();

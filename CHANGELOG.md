@@ -6,6 +6,26 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-12-11
+
+The loop switch becomes a **passes** box, a recording sends MIDI clock, the screen stays awake while the program is open, and a take can be saved as a text report. Under the hood, the count-in and clicks of a recording and the calibration now come from the same scheduler as Listen. The MIDI clock is confirmed on a real device; with its Start set to the first beat nothing is sent during the count-in any more.
+
+### Added
+- **A text report of a take** (Results tab: *Save report…* and *Copy report*): the settings it was made with, the figures of the Results tab, the percentiles of the offsets, the offsets by instrument, by measure and by third of the take, and every note. For comparing takes made with two builds or two settings.
+- **MIDI clock while recording** (FEAT-7): a take sends the clock like Listen does (Start as set in Settings → Sound, with the count-in clocked only when Start is set to go with it, Stop when the take ends), so a device that follows the clock runs at the tempo of the take. Checked on a device: the clock is sent during a recording.
+- **The screen stays awake while Roll Model is open** (PLAT-1): playing the drums touches neither the keyboard nor the mouse, so some systems locked the screen or put the display to sleep. On Windows the program now asks the system not to, and lets go when it closes. It is on by default; **Settings → General → Screen** turns it off. Other systems are not tried yet; the switch says so.
+
+### Changed
+- With the MIDI clock set to start **at the first beat of the music**, nothing is sent during the count-in any more (the timing clocks of the count-in were sent before Start, and a device such as the V31 ran its metronome from them). With *start with the count-in* it is clocked as before.
+- The manual and the Settings hint no longer say that the click note 76 is a wood block on the V31: what a note sounds like depends on the kit, and 76 is only the starting value.
+- The count-in and clicks of a recording, and the calibration clicks, are played by the same scheduler as Listen (RV-30), so that the click timing is fixed in one place. Nothing is meant to change: the recording's grading depends on this timing, so it is worth noticing if a take's offsets shift.
+- **The *loop* switch is now *passes*** (FEAT-8, FEAT-10): a number from 1 to 99, or *unlimited*, of times Listen goes through the selected measures (or the rudiment) before it stops by itself, and says so on the status line. 1 is what loop off was and unlimited is what loop on was. A count is saved with the settings and remembered, but *unlimited* is not: the program always starts with it off, like the loop switch did; it works the same on the Score and Rudiments tabs. The *loop* key and button go between 1 and unlimited.
+- A new controller value, `passes`, steps the number with an encoder or sets it with a fader (bind it with *Learn*). A recording locks it like the other settings of the run. Recording N passes is not there yet.
+- The MIDI clock of 0.10.5 is checked on a real device and works (Listen and the Metronome tab); it is no longer marked as untried in the manual.
+
+### Removed
+- **The rolling notes under the beat lights on the Metronome tab**, with *Show the notes* and *Match score tempo and bar*: they added nothing to a click track. The `metro_preview` line of an older settings file is ignored.
+
 ## [0.10.5] - 2026-11-02
 
 The program can send **MIDI clock** to the MIDI output from Listen and the Metronome tab, so a device that follows an external clock runs at the played tempo; it is not tried on a device yet. The rest is more of the code review of 0.10.1: the take, the metronome, the drum module's MIDI input and Listen are state types of their own with their own tests, the Manage window's Learn is a state machine tested without a window, and a few per-frame costs are gone.

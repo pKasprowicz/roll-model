@@ -29,7 +29,6 @@ use crate::config::{Config, Paths, RowLayout};
 use crate::controller::Action;
 use crate::drums::Lane;
 use crate::import::load_score;
-use crate::metronome::Metronome;
 use crate::midi::{self, RawEvent};
 use crate::practice_tempo::PracticeTempo;
 use crate::score::Score;
@@ -125,6 +124,8 @@ struct Calibration {
     zero: Instant,
     beats: Vec<f64>,
     hits: Vec<f64>,
+    /// Plays the clicks; it stops when the calibration is dropped.
+    clicks: crate::playback::Player,
 }
 
 /// What the window shows and says: the tab and Settings page, the status line, the last error.
@@ -172,7 +173,8 @@ pub struct DrumApp {
 
     midi: MidiState,
 
-    metronome: Option<Metronome>,
+    /// Plays the count-in and the clicks of a take.
+    take_clicks: Option<crate::playback::Player>,
     calibration: Option<Calibration>,
 
     playback: Playback,
@@ -184,6 +186,8 @@ pub struct DrumApp {
 
     /// The free metronome tab.
     metro_run: MetroState,
+    /// Keeps the screen awake while the program is open (`keep_awake`).
+    wake: crate::wake::Wake,
 
     /// The Mackie Control surface (X-Touch).
     controller: controls::Controller,
@@ -252,13 +256,14 @@ impl DrumApp {
             background_bytes: 1 << 20,
             follow: true,
             midi: MidiState::new(),
-            metronome: None,
+            take_clicks: None,
             calibration: None,
             playback: Playback::new(),
             audio_devices: Vec::new(),
             audio_default: None,
             audio: audio_output::AudioOutput::default(),
             metro_run: MetroState::new(),
+            wake: crate::wake::Wake::new(),
             controller: controls::Controller::new(),
             controller_help: None,
             startup: None,
@@ -507,6 +512,7 @@ impl eframe::App for DrumApp {
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
         self.flush_draft();
         self.save_settings_now();
+        self.wake.sync(false);
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -522,6 +528,7 @@ impl eframe::App for DrumApp {
                 startup::Flow::Go => {}
             }
         }
+        self.wake.sync(self.cfg.keep_awake);
         // Files dropped onto the window
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().filter_map(|f| f.path.clone()).collect());
         if let Some(p) = dropped.first() {
@@ -749,7 +756,8 @@ mod tests {
         assert_eq!(app.cfg.recent_files.len(), 1);
 
         // A file that cannot be read says so, and the loaded score stays.
-        let bad = std::env::temp_dir().join(format!("roll-model-bad-{}.mid", std::process::id()));
+        let bad_dir = roll_model_core::testing::TempDir::new("bad-midi");
+        let bad = bad_dir.path().join("bad.mid");
         std::fs::write(&bad, b"MThd not a midi file").unwrap();
         app.open_file(&bad);
         for _ in 0..500 {
@@ -759,7 +767,6 @@ mod tests {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        let _ = std::fs::remove_file(&bad);
         assert!(app.view.error.as_deref().is_some_and(|e| e.contains("Could not load")), "{:?}", app.view.error);
         assert!(app.practice.score.is_some(), "the loaded score stays");
     }

@@ -3,9 +3,9 @@
 
 use egui::RichText;
 
+use crate::audio::HAS_AUDIO;
 use crate::config::{limits, ClockStart};
 use crate::drums::{format_note_list, parse_note_list, Lane};
-use crate::metronome::HAS_AUDIO;
 use crate::midi;
 use crate::theme;
 use crate::widgets;
@@ -40,7 +40,7 @@ impl SettingsPage {
 impl DrumApp {
     /// The MIDI clock: whether it is sent, where its Start goes, and the position for a range.
     fn midi_clock_controls(&mut self, ui: &mut egui::Ui) {
-        ui.checkbox(&mut self.cfg.midi_clock, "Send MIDI clock to the MIDI output (Listen and the Metronome tab)");
+        ui.checkbox(&mut self.cfg.midi_clock, "Send MIDI clock to the MIDI output (Listen, recording and the Metronome tab)");
         if !self.cfg.midi_clock {
             return;
         }
@@ -58,7 +58,7 @@ impl DrumApp {
         );
         widgets::hint(
             ui,
-            "A device that follows an external clock (the V31's metronome and patterns, a looper, a DAW) runs at the tempo played: 24 clocks to a quarter note, Start when the count-in or the music begins, Stop when it ends. Takes do not send it yet. It goes to the MIDI output chosen under MIDI output.",
+            "A device that follows an external clock (the V31's metronome and patterns, a looper, a DAW) runs at the tempo played: 24 clocks to a quarter note, Start when the count-in or the music begins, Stop when it ends. It goes to the MIDI output chosen under MIDI output.",
         );
     }
 
@@ -301,7 +301,7 @@ impl DrumApp {
             widgets::Slider::new("click note", &mut self.cfg.click_note, 0..=127).show(ui);
             widgets::Slider::new("channel", &mut self.cfg.click_channel, 1..=16).show(ui);
         });
-        widgets::hint(ui, "Sending the click to the V31 (channel 10, an unmapped note such as 76 = wood block) puts it in your headphones with no extra audio latency.");
+        widgets::hint(ui, "Sending the click to the V31 (channel 10, a note that no pad of your kit uses) puts it in your headphones with no extra audio latency. What the note sounds like depends on the kit: 76 is only the starting value, so try a few notes until you hear a click you like.");
         self.midi_clock_controls(ui);
 
         ui.add_space(10.0);
@@ -333,6 +333,21 @@ impl DrumApp {
                 self.open_file(&p);
             }
         }
+
+        ui.add_space(10.0);
+        ui.heading("Screen");
+        ui.add_enabled(
+            crate::wake::Wake::available(),
+            egui::Checkbox::new(&mut self.cfg.keep_awake, "Keep the screen awake while Roll Model is open"),
+        );
+        widgets::hint(
+            ui,
+            if crate::wake::Wake::available() {
+                "Playing the drums touches neither the keyboard nor the mouse, so the system may take the quiet for leaving and lock the screen. This keeps it from doing that, and lets go when the program closes."
+            } else {
+                "Works on Windows only for now: other systems are not tried yet."
+            },
+        );
 
         ui.add_space(10.0);
         ui.heading("Recent scores");

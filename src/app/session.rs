@@ -1,16 +1,19 @@
 //! The lifecycles of a take, Listen, an audition and the latency calibration: starting them, following them
 //! every frame, and stopping them.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::analysis::{expected_notes, Window};
+use crate::audio::HAS_AUDIO;
+use crate::config::Passes;
+use crate::control::SoundSwitches;
 use crate::drums::Lane;
-use crate::metronome::{ClickOptions, Metronome, HAS_AUDIO};
-use crate::playback::{self, ClockOptions, PlayOptions, Player};
+use crate::playback::{self, ClockOptions, Cue, PlayOptions, Player};
 use crate::practice::Ramp;
-use crate::score::Click;
 use crate::score::Score;
+use crate::score::{Click, Clicks};
 use crate::units::{Quarters, Seconds};
 
 use super::take::{signed_secs, Plan, Shown, StopReason, Take};
@@ -78,16 +81,47 @@ pub(super) fn nothing_audible(opts: &PlayOptions, what: Heard) -> Option<String>
     Some(if HAS_AUDIO { switched_off } else { no_output }.into())
 }
 
+/// The MIDI clock of a run of `plan` (Listen's or a take's): the ticks of the count-in and of the measures
+/// it plays, and its Start, in seconds from the first beat.
+fn plan_clock(score: &Score, plan: &Plan, clock: &ClockOptions) -> Vec<Cue> {
+    let first = &score.measures()[plan.from];
+    let count_in = Quarters(first.beat_q().0 * plan.count_in_beats as f64);
+    playback::clock_cues(&score.tempo, first.start_q, score.measures()[plan.to].end_q(), plan.scale, count_in, clock)
+}
+
 impl DrumApp {
-    pub(super) fn click_options(&self) -> ClickOptions {
-        ClickOptions {
-            audio: self.cfg.click_audio && HAS_AUDIO,
+    /// A run of clicks only (a take's count-in and clicks, a calibration), through the click outputs of the settings,
+    /// and the MIDI clock when it is wanted.
+    pub(super) fn click_run_options(&self, label: &'static str) -> PlayOptions {
+        let c = &self.cfg;
+        PlayOptions {
+            audio: false,
             engine: self.audio.handle(),
-            volume: self.cfg.click_volume,
-            midi_port: self.cfg.click_midi.then(|| self.cfg.midi_out_port.clone()),
-            midi_note: self.cfg.click_note,
-            midi_channel: self.cfg.click_channel,
+            sounds_dir: None,
+            click_audio: c.click_audio && HAS_AUDIO,
+            midi_port: (c.click_midi || c.midi_clock).then(|| c.midi_out_port.clone()),
+            midi_drums: false,
+            drum_channel: c.playback_channel,
+            click_midi: c.click_midi,
+            click_note: c.click_note,
+            click_channel: c.click_channel,
             midi_delay: self.output_delay(),
+            drum_notes: BTreeMap::new(),
+            ramp: Ramp::default(),
+            clock: self.clock_options(),
+            label,
+            log: self.log.clone(),
+        }
+    }
+
+    /// The calibration measures the whole delay of the click, so its MIDI click is not moved, and it sends no
+    /// clock: only the click opens the MIDI output for it.
+    fn calibration_options(&self) -> PlayOptions {
+        PlayOptions {
+            midi_delay: Duration::ZERO,
+            clock: None,
+            midi_port: self.cfg.click_midi.then(|| self.cfg.midi_out_port.clone()),
+            ..self.click_run_options("calibration")
         }
     }
 
@@ -107,16 +141,21 @@ impl DrumApp {
         let c = self.playback.control();
         c.set_notes(self.playback.notes());
         c.set_click(self.cfg.metronome_during_take);
-        c.set_looping(self.playback.looping());
+        c.set_passes(self.cfg.passes);
         c.set_volume(self.cfg.playback_volume);
         c.set_click_volume(self.cfg.click_volume);
         for lane in Lane::ALL {
             c.set_lane_gain(lane, self.cfg.effective_gain(self.playback.solo(), lane));
         }
-        // The free metronome always clicks and loops.
+        // The clicks of a take follow the click switch and volume, and are one pass whatever `passes` says.
+        let t = self.playback.take_control();
+        t.set_click(self.cfg.metronome_during_take);
+        t.set_click_volume(self.cfg.click_volume);
+        t.set_passes(Passes::ONCE);
+        // The free metronome always clicks and goes on until stopped.
         let m = self.metro_run.control();
         m.set_click(true);
-        m.set_looping(true);
+        m.set_passes(Passes::Unlimited);
         m.set_click_volume(self.cfg.click_volume);
         // An instrument played from the mixer sounds at its own gain even when muted there.
         let a = self.playback.audition_control();
@@ -147,12 +186,13 @@ impl DrumApp {
         let zero = Instant::now() + Duration::from_secs_f64(lead + count_in_beats as f64 * beat_sec.0);
         let t0 = score.tempo.q_to_sec(m0.start_q, scale);
         let end_sec = score.tempo.q_to_sec(score.measures()[to].end_q(), scale) - t0;
-        let clicks = score.click_track(from, to, scale, count_in_beats, true);
+        let clicks = score.click_track(from, to, scale, count_in_beats, Clicks::WithBeats);
         Some(Plan { from, to, scale, bpm, beat_sec, count_in_beats, zero, t0, end_sec, clicks })
     }
 
     /// Stops everything that makes sound by itself: a take, Listen and the metronome.
     pub(super) fn stop_all_sound(&mut self) {
+        self.calibration = None;
         self.stop_take(StopReason::Aborted);
         self.stop_listen();
         self.stop_metro();
@@ -178,7 +218,12 @@ impl DrumApp {
             plan.bpm
         );
         let take = Take::start(self.practice.takes_started + 1, label, window, &plan, expected, &self.cfg.tol);
-        self.metronome = Some(Metronome::start(plan.zero, plan.clicks, self.click_options(), Some(self.playback.control().clone())));
+        let opts = self.click_run_options("take");
+        let mut cues = playback::click_cues(&plan.clicks);
+        if let Some(clock) = opts.clock.as_ref() {
+            cues = playback::with_clock(cues, plan_clock(score, &plan, clock));
+        }
+        self.take_clicks = Some(Player::start(plan.zero, cues, plan.end_sec.0, opts, self.playback.take_control().clone()));
         self.practice.takes_started += 1;
         self.practice.take = Some(take);
     }
@@ -200,6 +245,8 @@ impl DrumApp {
             drum_notes: Lane::ALL.iter().filter_map(|l| c.note_map.playback_note(*l).map(|n| (*l, n))).collect(),
             ramp: self.listen_ramp(),
             clock: self.clock_options(),
+            label: "listen",
+            log: self.log.clone(),
         }
     }
 
@@ -263,10 +310,7 @@ impl DrumApp {
         };
         let mut cues = playback::cues(&expected, &plan.clicks);
         if let Some(clock) = opts.clock.as_ref() {
-            let first = &score.measures()[plan.from];
-            let count_in = Quarters(first.beat_q().0 * plan.count_in_beats as f64);
-            let clock = playback::clock_cues(&score.tempo, first.start_q, score.measures()[plan.to].end_q(), plan.scale, count_in, clock);
-            cues = playback::with_clock(cues, clock);
+            cues = playback::with_clock(cues, plan_clock(score, &plan, clock));
         }
         let player = Player::start(plan.zero, cues, plan.end_sec.0, opts, self.playback.control().clone());
         let listen = Listen {
@@ -308,6 +352,12 @@ impl DrumApp {
             self.begin_listen(CountIn::Without);
             return;
         }
+        if polled.finished {
+            self.view.status = match self.cfg.passes {
+                Passes::Count(n) if n > 1 => format!("Listen finished: {n} passes"),
+                _ => "Listen finished".to_string(),
+            };
+        }
         self.report_sound_errors(polled.errors);
     }
 
@@ -324,11 +374,14 @@ impl DrumApp {
         }
     }
 
-    /// Shows the problems the engine and the metronome thread of a take or a calibration ran into.
+    /// Shows the problems the engine and the click thread of a take or a calibration ran into.
     pub(super) fn show_sound_errors(&mut self) {
         let mut errors = self.audio.take_errors();
-        if let Some(m) = self.metronome.as_ref() {
+        if let Some(m) = self.take_clicks.as_ref() {
             errors.extend(m.take_errors());
+        }
+        if let Some(c) = self.calibration.as_ref() {
+            errors.extend(c.clicks.take_errors());
         }
         self.report_sound_errors(errors);
     }
@@ -373,7 +426,7 @@ impl DrumApp {
     /// Plays one instrument on its own so it can be heard (and tuned) without a score.
     pub(super) fn audition(&mut self, lane: Lane) {
         self.ensure_audio();
-        let opts = self.play_options();
+        let opts = PlayOptions { label: "audition", ..self.play_options() };
         if let Some(message) = nothing_audible(&opts, Heard::Instruments) {
             self.view.error = Some(message);
             return;
@@ -410,7 +463,7 @@ impl DrumApp {
     /// Stops the metronome and the take that records, grades the take and puts it in the history;
     /// says nothing, and returns what came of it.
     pub(super) fn finish_take(&mut self, reason: StopReason) -> TakeOutcome {
-        if let Some(mut m) = self.metronome.take() {
+        if let Some(mut m) = self.take_clicks.take() {
             m.stop();
         }
         let Some(take) = self.practice.take.as_mut() else { return TakeOutcome::NoTake };
@@ -468,12 +521,15 @@ impl DrumApp {
         let beat = 0.6; // 100 BPM
         let zero = Instant::now() + Duration::from_secs_f64(1.0);
         let beats: Vec<f64> = (0..16).map(|i| i as f64 * beat).collect();
-        let clicks = beats.iter().map(|t| Click { t: Seconds(*t), accent: false }).collect();
-        // No control: the calibration clicks must sound whatever the click switch says.
+        let click_track: Vec<Click> = beats.iter().map(|t| Click { t: Seconds(*t), accent: false }).collect();
+        let cues = playback::click_cues(&click_track);
+        // Its own switches: the calibration clicks must sound whatever the click switch says.
         // The calibration measures the whole delay, so its MIDI click is not moved.
-        let opts = ClickOptions { midi_delay: Duration::ZERO, ..self.click_options() };
-        self.metronome = Some(Metronome::start(zero, clicks, opts, None));
-        self.calibration = Some(Calibration { zero, beats, hits: Vec::new() });
+        let control = SoundSwitches::new();
+        control.set_click_volume(self.cfg.click_volume);
+        let opts = self.calibration_options();
+        let player = Player::start(zero, cues, beats.last().map_or(0.0, |last| last + beat), opts, control);
+        self.calibration = Some(Calibration { zero, beats, hits: Vec::new(), clicks: player });
         self.view.status = "Calibrating: hit any pad together with the 16 clicks…".into();
     }
 
@@ -489,7 +545,6 @@ impl DrumApp {
             .filter_map(|b| cal.hits.iter().map(|h| h - b).filter(|d| d.abs() < 0.25).min_by(|x, y| x.abs().total_cmp(&y.abs())))
             .collect();
         self.calibration = None;
-        self.metronome = None;
         if offsets.len() < 6 {
             self.view.status = "Calibration failed: not enough hits near the clicks. Is the metronome audible?".into();
             return;
@@ -555,5 +610,114 @@ mod tests {
         assert_eq!(opts.midi_port.as_deref(), Some("V31"), "the output is opened for the clock alone");
         assert!(nothing_audible(&opts, Heard::Playback).is_none() && nothing_audible(&opts, Heard::Click).is_none());
         assert!(nothing_audible(&opts, Heard::Instruments).is_some(), "an instrument is not made heard by a clock");
+    }
+
+    fn silent_app() -> DrumApp {
+        DrumApp::with_config(Config { click_audio: false, click_midi: false, ..Config::default() })
+    }
+
+    #[test]
+    fn a_calibration_plays_sixteen_clicks_on_its_own_and_ends_with_the_median_offset() {
+        let mut app = silent_app();
+        app.start_calibration();
+        let cal = app.calibration.as_mut().expect("it began");
+        assert_eq!(cal.beats.len(), 16);
+        // It is long over, and every hit came 45 ms after its click (and a stray one far from any).
+        cal.zero = Instant::now() - Duration::from_secs(30);
+        cal.hits = cal.beats.iter().map(|b| b + 0.045).chain([0.31]).collect();
+        app.update_calibration();
+        assert!(app.calibration.is_none(), "it is over, and its clicks stopped with it");
+        assert_eq!(app.cfg.latency_ms, 45.0);
+        assert!(app.view.status.contains("45 ms"), "{}", app.view.status);
+    }
+
+    #[test]
+    fn a_calibration_without_enough_hits_fails_and_says_so() {
+        let mut app = silent_app();
+        app.start_calibration();
+        let cal = app.calibration.as_mut().unwrap();
+        cal.zero = Instant::now() - Duration::from_secs(30);
+        cal.hits = vec![cal.beats[5] + 0.01];
+        let before = app.cfg.latency_ms;
+        app.update_calibration();
+        assert!(app.view.status.starts_with("Calibration failed"), "{}", app.view.status);
+        assert_eq!(app.cfg.latency_ms, before);
+    }
+
+    #[test]
+    fn anything_that_starts_sound_ends_a_calibration() {
+        let mut app = silent_app();
+        app.start_calibration();
+        assert!(app.calibration.is_some());
+        app.stop_all_sound();
+        assert!(app.calibration.is_none());
+    }
+
+    fn app_with_clock() -> DrumApp {
+        use crate::config::ClockStart;
+        let cfg = Config {
+            midi_clock: true,
+            midi_clock_start: ClockStart::CountIn,
+            click_audio: false,
+            click_midi: false,
+            midi_out_port: "V31".into(),
+            count_in_bars: 1,
+            ..Config::default()
+        };
+        let mut app = DrumApp::with_config(cfg);
+        app.open_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("basic_rock_beat.musicxml"));
+        app
+    }
+
+    #[test]
+    fn the_clicks_of_a_take_carry_the_clock_and_open_the_midi_output_for_it() {
+        let app = app_with_clock();
+        let opts = app.click_run_options("take");
+        assert!(opts.clock.is_some());
+        assert_eq!(opts.midi_port.as_deref(), Some("V31"), "the clock alone opens the output");
+        assert!(!opts.click_midi && !opts.audio && !opts.midi_drums, "and nothing else is sent");
+        let off = DrumApp::with_config(Config { click_audio: false, click_midi: false, ..Config::default() });
+        assert!(off.click_run_options("take").clock.is_none() && off.click_run_options("take").midi_port.is_none());
+    }
+
+    #[test]
+    fn a_calibration_sends_no_clock_and_does_not_move_its_click() {
+        let app = DrumApp::with_config(Config { midi_clock: true, click_midi: false, click_audio: false, ..Config::default() });
+        let opts = app.calibration_options();
+        assert!(opts.clock.is_none() && opts.midi_port.is_none(), "the clock does not open the output for a calibration");
+        assert_eq!(opts.midi_delay, Duration::ZERO);
+        let with_click = DrumApp::with_config(Config { click_midi: true, midi_out_port: "V31".into(), ..Config::default() });
+        assert_eq!(with_click.calibration_options().midi_port.as_deref(), Some("V31"));
+    }
+
+    #[test]
+    fn the_clock_of_a_take_starts_with_the_count_in_and_has_a_tick_for_every_24th_of_a_quarter() {
+        let app = app_with_clock();
+        let plan = app.plan_run(true).expect("a score is loaded");
+        let score = app.practice.score.as_ref().unwrap();
+        let clock = plan_clock(score, &plan, &app.clock_options().unwrap());
+        let ticks = clock.iter().filter(|c| c.sound == playback::Sound::Clock(playback::ClockMsg::Tick)).count();
+        let first = &score.measures()[plan.from];
+        let quarters = (score.measures()[plan.to].end_q() - first.start_q).0 + first.beat_q().0 * plan.count_in_beats as f64;
+        assert_eq!(ticks, (quarters * 24.0).round() as usize, "the count-in is clocked too");
+        let start = clock.iter().find(|c| c.sound == playback::Sound::Clock(playback::ClockMsg::Start)).expect("a Start");
+        assert!(start.t < 0.0, "Start is with the count-in, before the first beat: {}", start.t);
+        // The same run as a take: its cues are the clicks and the clock, in order of time.
+        let cues = playback::with_clock(playback::click_cues(&plan.clicks), clock);
+        assert!(cues.windows(2).all(|w| w[0].t <= w[1].t));
+    }
+
+    #[test]
+    fn with_the_start_at_the_first_beat_a_take_sends_nothing_during_the_count_in() {
+        use crate::config::ClockStart;
+        let mut app = app_with_clock();
+        app.cfg.midi_clock_start = ClockStart::Downbeat;
+        let plan = app.plan_run(true).expect("a score is loaded");
+        assert!(plan.count_in_beats > 0, "there is a count-in");
+        let score = app.practice.score.as_ref().unwrap();
+        let clock = plan_clock(score, &plan, &app.clock_options().unwrap());
+        assert!(clock.iter().all(|c| c.t >= -0.01), "nothing before the first beat but the Start a moment ahead of it");
+        let start = clock.iter().find(|c| c.sound == playback::Sound::Clock(playback::ClockMsg::Start)).expect("a Start");
+        assert!(start.t < 0.0 && start.t > -0.01, "{}", start.t);
     }
 }

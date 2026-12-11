@@ -1,12 +1,12 @@
 //! Playing a score back ("Listen"), and the free metronome, so the drummer can
 //! hear what to play. One thread schedules the notes and the metronome clicks
-//! with the same sub-millisecond timing as `metronome.rs`, and sends them to
+//! with sub-millisecond timing (`timing.rs`), and sends them to
 //! the sound card (software drum kit from `synth.rs`) and/or to a MIDI output
 //! (the module's own sounds). A single thread owns the audio stream and the
 //! MIDI connection, so the click and the drums can share one MIDI port.
 //!
 //! Settings that can change while playing (click on/off, notes on/off,
-//! volumes, per-instrument gain, looping) live in a shared [`SoundSwitches`]. What
+//! volumes, per-instrument gain, the number of passes) live in a shared [`SoundSwitches`]. What
 //! gets played for a cue is decided by [`dispatch`], which talks to a [`Sink`];
 //! the real sink drives the devices, the tests use a fake one.
 
@@ -19,22 +19,21 @@ use std::time::{Duration, Instant};
 
 use midir::MidiOutputConnection;
 
-use crate::analysis::Expected;
 use crate::audio::click::ClickBank;
 use crate::audio::mixer::NO_GROUP;
 use crate::audio::resample::resample;
 use crate::audio::EngineHandle;
-use crate::config::Subdivision;
 use crate::control::{ErrorLog, SoundSwitches};
 use crate::drums::Lane;
-use crate::metronome::{at, wait_until, AUDIO_LOOKAHEAD};
+use crate::log::Log;
 use crate::practice::{ClickLevel, Ramp};
-use crate::score::Click;
-use crate::score::Dynamic;
 use crate::synth::{velocity_gain, Kit, SAMPLE_RATE};
 
-mod clock;
-pub use clock::{clock_cues, metronome_clock, with_clock, ClockMsg, ClockOptions};
+mod timing;
+use timing::{at, wait_until, AUDIO_LOOKAHEAD};
+
+pub use crate::clock::{clock_cues, metronome_clock, with_clock, ClockMsg, ClockOptions};
+pub use crate::cues::{click_cues, cues, metronome_cues, Cue, Sound};
 
 /// A cue whose turn comes later than this (the thread stalled, or the sound
 /// device took long to open) is dropped instead of being played as a burst.
@@ -42,26 +41,6 @@ const MAX_LATE: Duration = Duration::from_millis(250);
 /// How long the last notes may ring out after the final cue (the longest
 /// cymbal sample is two seconds).
 const TAIL: Duration = Duration::from_millis(2200);
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Sound {
-    Click {
-        level: ClickLevel,
-    },
-    Drum {
-        lane: Lane,
-        velocity: u8,
-    },
-    /// A message of the MIDI clock (see `clock.rs`).
-    Clock(ClockMsg),
-}
-
-/// Something to play `t` seconds after the player's zero (negative = count-in).
-#[derive(Clone, Copy, Debug)]
-pub struct Cue {
-    pub t: f64,
-    pub sound: Sound,
-}
 
 /// What is fixed for one run of the player. Everything that can change while
 /// it plays is in the shared [`SoundSwitches`] instead.
@@ -88,54 +67,14 @@ pub struct PlayOptions {
     pub midi_delay: Duration,
     /// MIDI note that sounds each lane on the module.
     pub drum_notes: BTreeMap<Lane, u8>,
-    /// Raises the tempo as the passes go by (only with looping on).
+    /// Raises the tempo as the passes go by (only with more than one pass).
     pub ramp: Ramp,
     /// Send the clock the cues carry to the MIDI output; `None` when it is not wanted.
     pub clock: Option<ClockOptions>,
-}
-
-/// MIDI velocity for a score note.
-pub fn velocity_for(e: &Expected) -> u8 {
-    if e.dynamic == Dynamic::Ghost {
-        45
-    } else if e.dynamic == Dynamic::Accent {
-        120
-    } else if e.grace {
-        70
-    } else {
-        90
-    }
-}
-
-/// The notes of a take and its click track as one list ordered by time. At
-/// the same instant the click comes first.
-pub fn cues(expected: &[Expected], clicks: &[Click]) -> Vec<Cue> {
-    let mut v: Vec<Cue> = clicks
-        .iter()
-        .map(|c| Cue { t: c.t.0, sound: Sound::Click { level: ClickLevel::from_accent(c.accent) } })
-        .chain(expected.iter().map(|e| Cue { t: e.t.0, sound: Sound::Drum { lane: e.lane, velocity: velocity_for(e) } }))
-        .collect();
-    v.sort_by(|a, b| a.t.total_cmp(&b.t)); // stable
-    v
-}
-
-/// One bar of the free metronome and its length in seconds: an accent on the
-/// first beat, normal clicks on the other beats, soft clicks between them.
-pub fn metronome_cues(bpm: f64, beats: u32, sub: Subdivision) -> (Vec<Cue>, f64) {
-    let beat_sec = 60.0 / bpm.max(1.0);
-    let parts = sub.parts();
-    let mut v = Vec::new();
-    for b in 0..beats.max(1) {
-        for s in 0..parts {
-            let level = match (b, s) {
-                (0, 0) => ClickLevel::Accent,
-                (_, 0) => ClickLevel::Beat,
-                _ => ClickLevel::Sub,
-            };
-            v.push(Cue { t: (b * parts + s) as f64 * beat_sec / parts as f64, sound: Sound::Click { level } });
-        }
-    }
-    (v, beats.max(1) as f64 * beat_sec)
+    /// What this run is ("take", "listen", "metronome", "calibration", "audition"), for the log.
+    pub label: &'static str,
+    /// Where the run says what it did with the MIDI output (opened, the clock's Start and Stop).
+    pub log: Log,
 }
 
 /// Where the sound goes. The real one drives the devices; tests record calls. `when` is the moment
@@ -224,7 +163,7 @@ fn wait_for(wake: Instant, stop: &AtomicBool, sink: &mut dyn Sink, clock: &dyn C
     }
 }
 
-/// Plays `cues` relative to `zero`, pass after pass while `control.looping()`
+/// Plays `cues` relative to `zero`, pass after pass while `control.passes()` has more
 /// stays on (a pass is `pass_len` seconds long). Sets `control.music_done()`
 /// when the last pass has reached its end, then lets the tail ring out.
 /// What one run of the scheduler plays and how it is controlled.
@@ -294,11 +233,11 @@ fn run_with(run: &Run, sink: &mut dyn Sink, clock: &dyn Clock) {
             if !wait_for(hand_over, stop, sink, clock) {
                 break;
             }
-            if !control.looping() {
+            if !control.passes().more_after(pass) {
                 wait_for(end, stop, sink, clock);
                 break;
             }
-        } else if !control.looping() {
+        } else if !control.passes().more_after(pass) {
             break;
         }
         pass += 1;
@@ -322,7 +261,7 @@ pub struct Player {
 
 impl Player {
     /// Starts a thread that plays `cues` relative to `zero`; one pass is
-    /// `pass_len` seconds long and repeats while `control.looping()` is on.
+    /// `pass_len` seconds long and repeats as `control.passes()` says.
     pub fn start(zero: Instant, cues: Vec<Cue>, pass_len: f64, opts: PlayOptions, control: Arc<SoundSwitches>) -> Player {
         control.set_music_done(false);
         let stop = Arc::new(AtomicBool::new(false));
@@ -420,6 +359,13 @@ struct DeviceSink {
     click_delay: Duration,
     drum_delay: Duration,
     errors: ErrorLog,
+    /// What the run did with the MIDI output, for the log.
+    log: Log,
+    label: &'static str,
+    /// Timing clocks sent in this run.
+    ticks: u32,
+    /// Said once: a clock message had no MIDI output to go to.
+    no_output_said: bool,
 }
 
 /// The delays of the MIDI click and of the MIDI drums: `opts.midi_delay` for each that is also played
@@ -481,17 +427,30 @@ impl Sink for DeviceSink {
     /// The clock follows the click: it is delayed as the click is, so that the device's beat is heard
     /// with the computer's.
     fn midi_clock(&mut self, msg: ClockMsg, when: Instant) {
+        if msg == ClockMsg::Tick {
+            self.ticks += 1;
+        } else {
+            self.log.line(&format!("{}: MIDI clock {msg:?}", self.label));
+        }
+        if self.midi.is_none() && !self.no_output_said {
+            self.no_output_said = true;
+            self.log.line(&format!("{}: MIDI clock has no MIDI output open to go to", self.label));
+        }
         self.clock_running |= msg.starts();
         self.midi_message(when, self.click_delay, Held::Clock(msg));
     }
 
     fn music_ended(&mut self) {
         if !std::mem::take(&mut self.clock_running) {
+            if self.ticks > 0 {
+                self.log.line(&format!("{}: {} timing clocks were played but the clock was never started", self.label, self.ticks));
+            }
             return;
         }
+        self.log.line(&format!("{}: MIDI clock Stop after {} timing clocks", self.label, self.ticks));
         self.held.retain(|h| !matches!(h.what, Held::Clock(_)));
         if let Some(conn) = self.midi.as_mut() {
-            if let Err(e) = conn.send(&[clock::STOP]) {
+            if let Err(e) = conn.send(&[crate::clock::STOP]) {
                 self.errors.midi_failed(e);
             }
         }
@@ -568,8 +527,18 @@ fn run(
     let mut midi = None;
     if let Some(port) = opts.midi_port.as_deref() {
         match crate::midi::connect_output(port) {
-            Ok(conn) => midi = Some(conn),
-            Err(e) => errors.push(e.to_string()),
+            Ok(conn) => {
+                opts.log.line(&format!(
+                    "{}: MIDI output \"{port}\" opened (clock {})",
+                    opts.label,
+                    if opts.clock.is_some() { "on" } else { "off" }
+                ));
+                midi = Some(conn);
+            }
+            Err(e) => {
+                opts.log.line(&format!("{}: MIDI output \"{port}\" did not open: {e}", opts.label));
+                errors.push(e.to_string());
+            }
         }
     }
 
@@ -588,6 +557,10 @@ fn run(
         click_delay,
         drum_delay,
         errors: errors.clone(),
+        log: opts.log.clone(),
+        label: opts.label,
+        ticks: 0,
+        no_output_said: false,
     };
     run_with(&Run { zero, cues: &cues, pass_len, opts: &opts, control: &control, stop: &stop, tail: TAIL }, &mut sink, &SystemClock);
 }
