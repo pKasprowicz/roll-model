@@ -80,6 +80,8 @@ struct Practice {
     /// The practice tempo, with its unit: per cent of the written one for a score, BPM for a rudiment.
     tempo: PracticeTempo,
     take: Option<Take>,
+    /// The passes of the recording in progress, when it has more than the one take.
+    run: Option<take::Run>,
     takes_started: usize,
     history: Vec<TakeSummary>,
 }
@@ -95,6 +97,7 @@ impl Practice {
             range_to: 0,
             tempo: PracticeTempo::default(),
             take: None,
+            run: None,
             takes_started: 0,
             history: Vec::new(),
         }

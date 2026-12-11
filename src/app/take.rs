@@ -7,6 +7,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::analysis::{analyze_with, Expected, Grade, Hit, Report, Tolerances, Window};
+use crate::config::Passes;
 use crate::drums::Lane;
 use crate::render::{HitStatus, PlayedNote};
 use crate::score::{Click, Score};
@@ -48,6 +49,58 @@ pub(super) struct Plan {
     pub(super) end_sec: Seconds,
     /// Count-in and beat clicks, seconds from the first measure.
     pub(super) clicks: Vec<Click>,
+}
+
+/// The passes of a recording: one take per pass, one after the other, each with its own count-in.
+/// It knows how many were asked for and how the graded ones went, and nothing about sound.
+pub(super) struct Run {
+    total: Passes,
+    /// The overall score of each pass that was graded.
+    overalls: Vec<f64>,
+}
+
+impl Run {
+    pub(super) fn new(total: Passes) -> Run {
+        Run { total, overalls: Vec::new() }
+    }
+
+    /// A pass was graded.
+    pub(super) fn record(&mut self, overall: f64) {
+        self.overalls.push(overall);
+    }
+
+    /// How many passes were graded so far.
+    pub(super) fn finished(&self) -> usize {
+        self.overalls.len()
+    }
+
+    /// Whether another pass follows the ones graded so far.
+    pub(super) fn wants_more(&self) -> bool {
+        match self.finished() {
+            0 => true,
+            done => self.total.more_after(done - 1),
+        }
+    }
+
+    /// The pass that is being played, as the status line names it: empty for a single pass.
+    pub(super) fn pass_text(&self) -> String {
+        if self.total == Passes::ONCE {
+            return String::new();
+        }
+        format!("pass {} of {}: ", self.finished() + 1, self.total.label())
+    }
+
+    /// One line on how the passes went, when there was more than one pass to sum up.
+    pub(super) fn summary(&self, stopped: bool) -> Option<String> {
+        let n = self.finished();
+        if self.total == Passes::ONCE || n == 0 || (n == 1 && !stopped) {
+            return None;
+        }
+        let list: Vec<String> = self.overalls.iter().map(|o| format!("{o:.0}")).collect();
+        let mean = self.overalls.iter().sum::<f64>() / n as f64;
+        let head = if stopped { format!("Stopped after {n} of {} passes", self.total.label()) } else { format!("{n} passes recorded") };
+        Some(format!("{head} · overall {} (mean {mean:.0})", list.join(", ")))
+    }
 }
 
 /// What a take shows under and over the score, worked out once for as long as the take does not change.
@@ -376,5 +429,33 @@ mod tests {
         assert!(Rc::ptr_eq(&shown, &t.shown(&score)), "the same until something changes");
         assert_eq!(t.range_text(&score), "1–4");
         assert!((t.bpm(&score) - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_run_wants_as_many_passes_as_asked_for_and_sums_them_up() {
+        let mut run = Run::new(Passes::Count(3));
+        assert!(run.wants_more() && run.pass_text() == "pass 1 of 3: ");
+        run.record(80.0);
+        assert!(run.wants_more() && run.pass_text() == "pass 2 of 3: ");
+        assert_eq!(run.summary(false), None, "one pass is not a summary yet");
+        run.record(90.0);
+        run.record(100.0);
+        assert!(!run.wants_more(), "three passes are done");
+        assert_eq!(run.summary(false).unwrap(), "3 passes recorded · overall 80, 90, 100 (mean 90)");
+        assert_eq!(run.summary(true).unwrap(), "Stopped after 3 of 3 passes · overall 80, 90, 100 (mean 90)");
+    }
+
+    #[test]
+    fn a_single_pass_has_no_run_text_and_unlimited_passes_never_end_by_themselves() {
+        let mut once = Run::new(Passes::ONCE);
+        assert_eq!(once.pass_text(), "");
+        once.record(70.0);
+        assert!(!once.wants_more() && once.summary(true).is_none());
+        let mut endless = Run::new(Passes::Unlimited);
+        for _ in 0..120 {
+            endless.record(50.0);
+        }
+        assert!(endless.wants_more());
+        assert!(endless.summary(true).unwrap().starts_with("Stopped after 120 of unlimited passes"));
     }
 }

@@ -100,7 +100,7 @@ DONE = [
 ]
 
 WAITING = [
-    ("Recording N passes (FEAT-8 / FEAT-10 step 3)", "nothing: ready to be built (the Listen part is verified)"),
+    ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes, built and unreleased"),
     ("The next release (0.10.6)", "the owner's decision; B0b-8 is the last open check on it"),
     ("RV-62: allocation in the audio callback", "a hardware session"),
     ("CTL-5, CTL-6, CTL-7, RUD-4", "not checks: they need devices you may not have"),
@@ -353,3 +353,5 @@ CHECKS.append(check(
                                  "<code>cargo build --release</code>."),
                                 ("mac", "macOS", "<code>cargo build --release</code>.")]],
 ))
+
+CHECKS.sort(key=lambda c: c["id"])

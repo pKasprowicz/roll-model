@@ -6,6 +6,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- **Recording N passes** (FEAT-8, FEAT-10): the *passes* box now also counts the takes of a recording. With 3 passes, Record makes three takes one after the other, each with its own count-in (set *count-in bars* to 0 for none), and the status line sums them up at the end (the overall score of each pass and the mean). Stop, R or Esc ends the run and says how many passes were recorded; each pass is a take of its own on the Results tab. *unlimited* records until you stop.
+
 ## [0.10.6] - 2026-12-11
 
 The loop switch becomes a **passes** box, a recording sends MIDI clock, the screen stays awake while the program is open, and a take can be saved as a text report. Under the hood, the count-in and clicks of a recording and the calibration now come from the same scheduler as Listen. The MIDI clock is confirmed on a real device; with its Start set to the first beat nothing is sent during the count-in any more.

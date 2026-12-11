@@ -443,6 +443,65 @@ fn a_take_has_its_clicks_on_a_player_of_its_own_that_goes_once_whatever_the_pass
     assert!(app.take_clicks.is_none(), "the clicks stop with the take");
 }
 
+/// Ends the take that records as if it ran to its end, and lets the run go on.
+fn finish_pass(app: &mut DrumApp) {
+    let graded = app.practice.run.as_ref().map_or(0, |r| r.finished());
+    app.stop_take(crate::app::take::StopReason::Completed);
+    app.go_on_with_the_run(graded);
+}
+
+#[test]
+fn a_recording_of_three_passes_is_three_takes_one_after_the_other_and_one_line_at_the_end() {
+    use crate::config::Passes;
+    let mut app = app_with_score();
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    app.cfg.passes = Passes::Count(3);
+    press_key(&mut app, egui::Key::R);
+    assert!(app.take_running() && app.view.status.contains("pass 1 of 3"), "{}", app.view.status);
+    finish_pass(&mut app);
+    assert!(app.take_running(), "the second pass begins by itself");
+    assert_eq!(app.practice.take.as_ref().unwrap().number(), 2);
+    assert!(app.view.status.contains("pass 2 of 3"), "{}", app.view.status);
+    finish_pass(&mut app);
+    assert!(app.take_running() && app.practice.take.as_ref().unwrap().number() == 3);
+    finish_pass(&mut app);
+    assert!(!app.take_running() && app.take_clicks.is_none(), "after the third it is over");
+    assert!(app.view.status.starts_with("3 passes recorded"), "{}", app.view.status);
+    assert_eq!(app.practice.history.len(), 3, "each pass is a take of its own");
+    assert!(app.practice.run.is_none());
+}
+
+#[test]
+fn stopping_a_recording_of_several_passes_ends_the_run_and_says_how_far_it_got() {
+    use crate::config::Passes;
+    let mut app = app_with_score();
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    app.cfg.passes = Passes::Count(4);
+    press_key(&mut app, egui::Key::R);
+    finish_pass(&mut app);
+    finish_pass(&mut app);
+    press_key(&mut app, egui::Key::Escape);
+    assert!(!app.take_running() && app.practice.run.is_none());
+    assert!(app.view.status.starts_with("Stopped after 2 of 4 passes"), "{}", app.view.status);
+    // A fresh recording starts a new run.
+    press_key(&mut app, egui::Key::R);
+    assert!(app.view.status.contains("pass 1 of 4"), "{}", app.view.status);
+}
+
+#[test]
+fn one_pass_records_one_take_as_before() {
+    let mut app = app_with_score();
+    app.cfg.click_audio = false;
+    app.cfg.click_midi = false;
+    press_key(&mut app, egui::Key::R);
+    assert!(!app.view.status.contains("pass"), "{}", app.view.status);
+    finish_pass(&mut app);
+    assert!(!app.take_running());
+    assert!(app.view.status.starts_with("Take 1:"), "{}", app.view.status);
+}
+
 #[test]
 fn the_report_of_a_take_names_the_build_the_take_the_sound_and_the_grading() {
     let mut app = app_with_score();
