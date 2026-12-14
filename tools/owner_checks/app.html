@@ -100,12 +100,16 @@ const KEY = "roll-model-owner-checks/v1";
 const RESULTS = ["PASS", "FAIL", "PARTIAL", "BLOCKED", "SKIPPED"];
 const STATUS_LABEL = { pass: "Pass", fail: "Fail", partial: "Partial", skipped: "Skipped" };
 const today = () => new Date().toISOString().slice(0, 10);
+/* A short random id of one session, kept with its answers: two results files of one day differ by it, and exporting the same session again gives the same names. */
+const newUid = () => [...crypto.getRandomValues(new Uint8Array(3))].map(b => b.toString(16).padStart(2, "0")).join("");
+const uidOf = () => (S.uid ||= newUid());
+const stem = () => (S.session.date || today()) + "-" + uidOf();
 
 /* ---------- state: text answers in localStorage, files in IndexedDB ---------- */
 let S = loadState();
 function loadState() {
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.checks) return s; } catch (e) { /* fresh */ }
-  return { session: { date: today() }, checks: {}, seen: {} };
+  return { session: { date: today() }, checks: {}, seen: {}, uid: newUid() };
 }
 function saveState() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast("Could not save in this browser: " + e.message); }
@@ -371,9 +375,9 @@ function fieldLines(f, val, files, path) { // text lines for one field, and atta
   return isBlank(val) ? [] : [`- ${plain(f.label)}: ${val}${f.unit ? " " + f.unit : ""}`];
 }
 function buildResults() {
-  const files = []; const lines = []; const json = { schema: D.schema, generated: new Date().toISOString(), session: S.session, checks: [] };
+  const files = []; const lines = []; const json = { schema: D.schema, uid: uidOf(), generated: new Date().toISOString(), session: S.session, checks: [] };
   const started = D.checks.filter(c => checkState(c.id));
-  lines.push("---", "type: roll-model-owner-check-results", "schema: 1", "generated: " + json.generated, "session_date: " + (S.session.date || ""),
+  lines.push("---", "type: roll-model-owner-check-results", "schema: 1", "uid: " + uidOf(), "generated: " + json.generated, "session_date: " + (S.session.date || ""),
     "checks: [" + started.map(c => c.id).join(", ") + "]", "---", "",
     "# Owner check results · " + (S.session.date || ""), "",
     "> Written by `docs/owner-checks.html` from the owner's own answers. Every check below says its issues, its result, what the owner saw, the numbers, and",
@@ -428,7 +432,7 @@ function zip(entries) { // [{name, data:Uint8Array}]
 function download(blob, name) { const a = h("a", { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); }
 
 function exportPage(m) {
-  const day = S.session.date || today(); const r = buildResults();
+  const day = stem(); const r = buildResults();
   m.append(h("h2", { class: "title" }, "The results file"),
     h("p", {}, "Turns everything you wrote into one text file that an AI session (or a workflow) can read, plus your screenshots and attachments. "
       + "Commit them under "), h("pre", {}, "docs/owner-results/" + day + "/"),
