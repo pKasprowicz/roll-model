@@ -66,7 +66,7 @@ def main() -> int:
         print(f"{args.results}: {e}", file=sys.stderr)
         return 1
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    print(f"{args.results} · {data['session'].get('date', '?')} · {len(data['checks'])} checks")
+    print(f"{args.results} · {data['session'].get('date', '?')} · uid {data.get('uid', '-')} · {len(data['checks'])} checks")
     for c in data["checks"]:
         print(summary_line(c))
     gone = missing_attachments(data, args.results.parent)

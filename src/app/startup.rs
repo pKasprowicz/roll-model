@@ -340,7 +340,7 @@ fn contents(ui: &mut egui::Ui, st: &Startup) {
     ui.vertical_centered(|ui| {
         ui.add_space(30.0);
         ui.label(RichText::new("Roll Model").size(44.0).strong());
-        ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).weak());
+        ui.label(RichText::new(format!("Version {}", crate::version::VERSION)).weak());
         ui.add_space(6.0);
         ui.label(TAGLINE);
         ui.add_space(26.0);

@@ -16,7 +16,7 @@ use crate::score::Score;
 use crate::score::{Click, Clicks};
 use crate::units::{Quarters, Seconds};
 
-use super::take::{signed_secs, Plan, Shown, StopReason, Take};
+use super::take::{signed_secs, Plan, Run, Shown, StopReason, Take};
 use super::{Calibration, DrumApp, Listen, ListenKey, Source, TakeSummary, CLEAN_TAKE, RESTART_DELAY};
 
 /// Whether Listen begins with the count-in.
@@ -198,8 +198,18 @@ impl DrumApp {
         self.stop_metro();
     }
 
+    /// Starts a recording: the first of as many takes, one after the other, as `passes` says.
     pub(super) fn start_take(&mut self) {
         self.stop_all_sound();
+        self.practice.run = Some(Run::new(self.cfg.passes));
+        self.begin_take();
+        if !self.take_running() {
+            self.practice.run = None;
+        }
+    }
+
+    /// Begins the next take of the run, with its count-in, or the only one.
+    fn begin_take(&mut self) {
         self.ensure_audio();
         self.sync_control();
         if self.source == Source::Rudiments && !self.rudiment().gradable() {
@@ -212,7 +222,8 @@ impl DrumApp {
         let Some(score) = self.practice.score.as_ref() else { return };
         let expected = expected_notes(score, plan.from, plan.to, plan.scale);
         self.view.status = format!(
-            "Recording measures {}–{} at {:.0} BPM",
+            "Recording {}measures {}–{} at {:.0} BPM",
+            self.practice.run.as_ref().map(Run::pass_text).unwrap_or_default(),
             score.measures()[plan.from].number,
             score.measures()[plan.to].number,
             plan.bpm
@@ -458,6 +469,12 @@ impl DrumApp {
                 };
             }
         }
+        // Stopped by the player: the passes that are left are not recorded, and the ones that were are summed up.
+        if reason == StopReason::Aborted {
+            if let Some(line) = self.practice.run.take().and_then(|run| run.summary(true)) {
+                self.view.status = line;
+            }
+        }
     }
 
     /// Stops the metronome and the take that records, grades the take and puts it in the history;
@@ -483,6 +500,9 @@ impl DrumApp {
             score.map(|s| take.range_text(s)).unwrap_or_default()
         };
         let clean = reason == StopReason::Completed && take.window() == Window::Adaptive && r.overall >= CLEAN_TAKE;
+        if let Some(run) = self.practice.run.as_mut() {
+            run.record(r.overall);
+        }
         self.practice.history.push(TakeSummary {
             number: take.number(),
             range,
@@ -511,7 +531,26 @@ impl DrumApp {
     pub(super) fn update_take(&mut self) {
         let Some(take) = self.practice.take.as_mut() else { return };
         if take.update(&self.cfg.tol, Instant::now()) {
+            let graded = self.practice.run.as_ref().map_or(0, Run::finished);
             self.stop_take(StopReason::Completed);
+            self.go_on_with_the_run(graded);
+        }
+    }
+
+    /// After a take that ran to its end: the next pass of the run, or the line that sums the run up.
+    /// A take that could not be graded ends the run, so it cannot go on for ever.
+    pub(super) fn go_on_with_the_run(&mut self, graded_before: usize) {
+        let Some(run) = self.practice.run.as_ref() else { return };
+        if run.finished() > graded_before && run.wants_more() {
+            self.begin_take();
+            if self.take_running() {
+                return;
+            }
+        }
+        if let Some(run) = self.practice.run.take() {
+            if let Some(line) = run.summary(false) {
+                self.view.status = line;
+            }
         }
     }
 

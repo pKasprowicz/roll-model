@@ -92,6 +92,7 @@ DONE = [
     ("A3", "The screen stays awake (#115)", "2026-12-11, as expected; closed"),
     ("B0", "Calibration through the new scheduler (#88)", "2026-11-06, positive"),
     ("B0b 1-7", "Takes through the new scheduler (#88)", "2026-12-07: no shift of the click; RV-30 verified, closed"),
+    ("B0b 8", "MIDI clock Start at the first beat: silent count-in (#110)", "2026-12-14 on 0.10.6, all steps pass"),
     ("B1", "MIDI input and ports on the V31 (#108)", "2026-11-06, positive (note 76 is not a wood block: corrected)"),
     ("B2", "Start-up timing (#16)", "2026-11-06, negligible; CD-13 closed as not needed"),
     ("B4", "The kit by ear (#27)", "2026-11-06, positive"),
@@ -100,13 +101,35 @@ DONE = [
 ]
 
 WAITING = [
-    ("Recording N passes (FEAT-8 / FEAT-10 step 3)", "nothing: ready to be built (the Listen part is verified)"),
-    ("The next release (0.10.6)", "the owner's decision; B0b-8 is the last open check on it"),
+    ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes, built and unreleased"),
     ("RV-62: allocation in the audio callback", "a hardware session"),
     ("CTL-5, CTL-6, CTL-7, RUD-4", "not checks: they need devices you may not have"),
 ]
 
 CHECKS = []
+
+CHECKS.append(check(
+    "A5", "A. The current build", "Recording N passes (#111, #113)", ["#111", "#113"], "the develop build; the V31 helps but is not needed",
+    "15 min", "closing FEAT-8 and FEAT-10",
+    "<p><b>What changed.</b> The <i>passes</i> box now also counts the takes of a recording: with 3 passes, <b>Record</b> makes three takes one "
+    "after the other, each with its own count-in, and the status line sums them up at the end. <i>unlimited</i> records until you stop. "
+    "Without the V31 you can let the takes run with no hits (they grade as all missed), which is enough for the counting.</p>",
+    ["The develop build made after this feature (commit 59dfe27 or later); the sample score open on the Score tab; <i>count-in bars</i> = 1; <i>click (K)</i> ticked."],
+    [page("Steps", [
+        step("three", "Set <b>passes</b> to <b>3</b>, press <b>⏺ Record (R)</b> and play along (or just wait) through the three takes.",
+             "The status line says <i>pass 1 of 3</i>, then <i>pass 2 of 3</i>, <i>pass 3 of 3</i>; each pass has its count-in and click; "
+             "after the third the recording stops by itself and the status says <i>3 passes recorded · overall …, …, … (mean …)</i>.",
+             [txt("sumline", "The summary line, as shown")]),
+        step("results", "Open <b>Results</b>.", "Three takes, numbered one after the other, each with its own figures."),
+        step("stop", "Passes 4: start, and press <b>Esc</b> (or R) during the third pass.",
+             "It stops at once; the status says <i>Stopped after 2 of 4 passes · overall …</i>; nothing sounds afterwards."),
+        step("lock", "During a recording try to change the passes box.", "It is locked while the recording runs."),
+        step("endless", "Set <b>unlimited</b>, Record, let two passes go, press Esc.", "It went on until you stopped it; the summary says how many."),
+        step("one", "Set passes to 1 and record.", "One take as before: the status line shows <i>Take 1: …</i>, no pass text."),
+        step("feel", "Is the gap between the passes (the next count-in) right for practice, or should the passes run on without one?", None,
+             [txt("gap", "Your view", long=True)], status=False),
+    ])],
+))
 
 CHECKS.append(check(
     "A4", "A. The current build", "The diary site", ["–"], "a browser", "10 min", "telling people about it",
@@ -128,47 +151,6 @@ CHECKS.append(check(
              "No sentence is unclear; no claim goes further than what is true.",
              [txt("wording", "Wording to change (quote the sentence)", long=True)]),
     ])],
-))
-
-CHECKS.append(check(
-    "B0b", "B. The V31 and your ears", "The MIDI clock's Start at the first beat: silence during the count-in (#110)",
-    ["#110", "#88"], "V31 on USB (or any device that follows an external clock), the develop build made after commit d3e4547",
-    "15 min", "the release 0.10.6",
-    "<p><b>What was wrong.</b> With <i>Start</i> set to <i>at the first beat of the music</i>, the V31's metronome was heard "
-    "<b>during the count-in</b>, because the timing clocks of the count-in were sent before the Start. It is fixed: with that option "
-    "nothing is sent before the first beat (the V31 runs its metronome from the clock alone). The fix has not been heard on the "
-    "device yet. Steps 1 to 7 of the original B0b (takes through the scheduler) are done: no shift of the click, RV-30 verified.</p>"
-    "<p><b>By design:</b> <b>K</b> silences the computer's click only; the clock, and so the V31's metronome, goes on.</p>",
-    ["The develop build, built <b>after</b> the fix (check <code>git log</code> shows <code>d3e4547</code> or later), "
-     "<code>cargo build --release</code>, started from <code>C:\\RollModelChecks\\develop</code>.",
-     "V31 on USB, no other MIDI program running. <i>Settings → MIDI input</i>: the V31 connected.",
-     "<i>Settings → Sound</i>: <b>Send MIDI clock to the MIDI output</b> ticked, the V31 chosen as MIDI output; "
-     "<i>Click through the computer's sound output</i> ticked.",
-     "<i>Home</i> → open <code>basic_rock_beat.musicxml</code>. On the Score tab: <i>count-in bars</i> = 2, <i>click (K)</i> ticked.",
-     "On the V31 turn its metronome <b>off</b>, and its volume up enough to hear it."],
-    [
-        page("Start at the first beat", [
-            step("start", "<i>Settings → Sound → Start</i> = <b>at the first beat of the music</b>. Press <b>⏺ Record (R)</b> and listen "
-                 "through the two count-in bars <b>without playing</b>.",
-                 "The V31 is <b>silent</b> during the count-in (only the computer's click is heard).",
-                 [choice("silent", "The V31 during the count-in was", ["silent", "its metronome was heard", "other"])]),
-            step("first", "Play along. At the first beat of the music:",
-                 "The V31's metronome starts <b>exactly on the first beat</b> and its tempo display shows the take's tempo.",
-                 [choice("starts", "The V31 started", ["on the first beat", "early", "late", "not at all"]),
-                  num("bpm", "Tempo the V31 showed", "BPM")]),
-            step("end", "Let the take end by itself. Then record again and press <b>Esc</b> in the middle.",
-                 "The V31 stops when the take ends, and at once on Esc; nothing sounds afterwards."),
-            step("k", "Record again and press <b>K</b> during the take.",
-                 "The computer's click stops and returns with the next press; the V31's metronome goes on (by design)."),
-        ]),
-        page("Start with the count-in, and Continue", [
-            step("countin", "<i>Start</i> = <b>with the count-in</b>. Record a take.",
-                 "The V31's tempo display shows the tempo during the count-in, runs while you play and stops when the take ends."),
-            step("position", "Tick <i>position</i>. Record from a bar other than 1 (set <i>Measures</i> from, e.g., 3).",
-                 "The V31 goes on from that position (Continue), as in Listen.",
-                 [txt("position_note", "What the V31 showed or did", long=True)]),
-        ]),
-    ],
 ))
 
 CHECKS.append(check(
@@ -353,3 +335,5 @@ CHECKS.append(check(
                                  "<code>cargo build --release</code>."),
                                 ("mac", "macOS", "<code>cargo build --release</code>.")]],
 ))
+
+CHECKS.sort(key=lambda c: c["id"])
