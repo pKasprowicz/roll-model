@@ -101,12 +101,34 @@ DONE = [
 
 WAITING = [
     ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes, built and unreleased"),
-    ("The next release (0.10.6)", "the owner's decision; B0b-8 is the last open check on it"),
     ("RV-62: allocation in the audio callback", "a hardware session"),
     ("CTL-5, CTL-6, CTL-7, RUD-4", "not checks: they need devices you may not have"),
 ]
 
 CHECKS = []
+
+CHECKS.append(check(
+    "A5", "A. The current build", "Recording N passes (#111, #113)", ["#111", "#113"], "the develop build; the V31 helps but is not needed",
+    "15 min", "closing FEAT-8 and FEAT-10",
+    "<p><b>What changed.</b> The <i>passes</i> box now also counts the takes of a recording: with 3 passes, <b>Record</b> makes three takes one "
+    "after the other, each with its own count-in, and the status line sums them up at the end. <i>unlimited</i> records until you stop. "
+    "Without the V31 you can let the takes run with no hits (they grade as all missed), which is enough for the counting.</p>",
+    ["The develop build made after this feature (commit 59dfe27 or later); the sample score open on the Score tab; <i>count-in bars</i> = 1; <i>click (K)</i> ticked."],
+    [page("Steps", [
+        step("three", "Set <b>passes</b> to <b>3</b>, press <b>⏺ Record (R)</b> and play along (or just wait) through the three takes.",
+             "The status line says <i>pass 1 of 3</i>, then <i>pass 2 of 3</i>, <i>pass 3 of 3</i>; each pass has its count-in and click; "
+             "after the third the recording stops by itself and the status says <i>3 passes recorded · overall …, …, … (mean …)</i>.",
+             [txt("sumline", "The summary line, as shown")]),
+        step("results", "Open <b>Results</b>.", "Three takes, numbered one after the other, each with its own figures."),
+        step("stop", "Passes 4: start, and press <b>Esc</b> (or R) during the third pass.",
+             "It stops at once; the status says <i>Stopped after 2 of 4 passes · overall …</i>; nothing sounds afterwards."),
+        step("lock", "During a recording try to change the passes box.", "It is locked while the recording runs."),
+        step("endless", "Set <b>unlimited</b>, Record, let two passes go, press Esc.", "It went on until you stopped it; the summary says how many."),
+        step("one", "Set passes to 1 and record.", "One take as before: the status line shows <i>Take 1: …</i>, no pass text."),
+        step("feel", "Is the gap between the passes (the next count-in) right for practice, or should the passes run on without one?", None,
+             [txt("gap", "Your view", long=True)], status=False),
+    ])],
+))
 
 CHECKS.append(check(
     "A4", "A. The current build", "The diary site", ["–"], "a browser", "10 min", "telling people about it",
@@ -133,7 +155,7 @@ CHECKS.append(check(
 CHECKS.append(check(
     "B0b", "B. The V31 and your ears", "The MIDI clock's Start at the first beat: silence during the count-in (#110)",
     ["#110", "#88"], "V31 on USB (or any device that follows an external clock), the develop build made after commit d3e4547",
-    "15 min", "the release 0.10.6",
+    "15 min", "confirming the fix released in 0.10.6",
     "<p><b>What was wrong.</b> With <i>Start</i> set to <i>at the first beat of the music</i>, the V31's metronome was heard "
     "<b>during the count-in</b>, because the timing clocks of the count-in were sent before the Start. It is fixed: with that option "
     "nothing is sent before the first beat (the V31 runs its metronome from the clock alone). The fix has not been heard on the "
