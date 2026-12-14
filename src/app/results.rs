@@ -260,7 +260,7 @@ impl DrumApp {
                 (
                     "Program".into(),
                     vec![
-                        line("Version", env!("CARGO_PKG_VERSION").to_string()),
+                        line("Version", crate::version::VERSION.to_string()),
                         line("Build", if cfg!(debug_assertions) { "debug" } else { "release" }.to_string()),
                         line("Written (UTC)", crate::log::timestamp()),
                     ],

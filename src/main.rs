@@ -3,6 +3,8 @@
 
 mod app;
 mod audio;
+#[cfg(test)]
+mod build_version;
 mod control;
 mod log;
 mod midi;
@@ -11,6 +13,7 @@ mod render;
 mod sync;
 mod synth;
 mod theme;
+mod version;
 mod wake;
 mod widgets;
 
@@ -27,7 +30,7 @@ fn main() -> eframe::Result<()> {
     let initial = std::env::args_os().nth(1).map(PathBuf::from);
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Roll Model")
+            .with_title(format!("Roll Model {}", version::VERSION))
             .with_inner_size([1280.0, 820.0])
             .with_min_inner_size([760.0, 480.0]),
         ..Default::default()

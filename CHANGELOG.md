@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Added
+- **The title bar and the start-up window show which build this is** (and so does the text report of a take): `0.10.6` for the release itself, and for any other build the version of the last release with the commit, for example `0.10.6+3ac9c7e` (`-dirty` after it when files git tracks were changed). So a build that is not from a release tag can be told from the release.
 - **Recording N passes** (FEAT-8, FEAT-10): the *passes* box now also counts the takes of a recording. With 3 passes, Record makes three takes one after the other, each with its own count-in (set *count-in bars* to 0 for none), and the status line sums them up at the end (the overall score of each pass and the mean). Stop, R or Esc ends the run and says how many passes were recorded; each pass is a take of its own on the Results tab. *unlimited* records until you stop.
 
 ## [0.10.6] - 2026-12-11
