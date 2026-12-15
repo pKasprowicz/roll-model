@@ -1,5 +1,7 @@
 # Hardware test plan
 
+> **Since 2026-12-11 the owner's checks are done with [`owner-checks.html`](owner-checks.html)** (a step-by-step page that writes one results file; see `docs/README.md`). It covers the sessions below that are still open (C1 to C5 are sessions 2 to 6, B3 is session 7) and is the one to use; this plan is kept for the background of each step and for the results sheet of the earlier trials.
+
 What to try with the real devices, in which order, and what to write down. It covers the open
 `HW-1` to `HW-11` tasks of `HANDOFF.md`. Everything else in the program has been tried only
 without devices, so these sessions are where the guesses in the presets get checked.
