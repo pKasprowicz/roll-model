@@ -35,7 +35,10 @@ AFTER = """After the release is out (the Release, Pages and CI workflows finishe
   5. HANDOFF.md: every row of a finished task says so, and its issue is closed.
   6. Owner checks: add the checks the release needs to tools/owner_checks/data.py (WAITING), run
      tools/build_owner_checks.py, commit the page.
-  7. Open the release build once and read the title bar: a tag build shows the plain version.
+  7. Open the release build once and read the title bar: a tag build shows the plain version
+     (owner check A6).
+  8. `python3 tools/process_check.py --strict`: HANDOFF, the issues, the roadmap labels and the diary
+     agree (CI runs it without --strict on every push).
 """
 
 

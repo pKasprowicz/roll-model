@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  issues: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -63,6 +64,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/build_site.py --out site
+      # HANDOFF.md, the issues, the roadmap labels, the changelog and the diary describe the same
+      # tasks and releases: a row without an issue, or an open issue without a row, fails here.
+      - name: Check that the task list and the issues agree
+        if: runner.os == 'Linux'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/process_check.py
       # The diary's builder: entries, the roadmap made from the issues, the feed.
       - name: Test the diary builder
         if: runner.os == 'Linux'
