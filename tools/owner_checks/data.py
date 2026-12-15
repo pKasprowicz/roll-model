@@ -101,6 +101,7 @@ DONE = [
 ]
 
 WAITING = [
+    ("Closing RUD-2 (#18)", "check B6: a buzz roll on the V31 (built, not yet released)"),
     ("Closing FEAT-2 (#32)", "check A7: accent patterns and tap tempo (built, not yet released)"),
     ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes (released in 0.10.7)"),
     ("RV-62: allocation in the audio callback", "a hardware session"),
@@ -129,6 +130,32 @@ CHECKS.append(check(
         step("one", "Set passes to 1 and record.", "One take as before: the status line shows <i>Take 1: …</i>, no pass text."),
         step("feel", "Is the gap between the passes (the next count-in) right for practice, or should the passes run on without one?", None,
              [txt("gap", "Your view", long=True)], status=False),
+    ])],
+))
+
+CHECKS.append(check(
+    "B6", "B. The V31 and your ears", "Recording the buzz roll (#18)", ["#18"], "the V31 and a develop build",
+    "20 min", "closing RUD-2, and the roll's 120 ms limit",
+    "<p><b>What changed.</b> The multiple bounce (buzz) roll, rudiment 4, can be recorded. A take grades the first hit like any note, counts the "
+    "bounces that follow until the note ends as the roll, and says when the roll <i>broke up</i> (more than <b>120 ms</b> without a hit). "
+    "Nobody has seen what the V31 sends for a buzz, so this is the first look, and the 120 ms is a guess to check.</p>",
+    ["A build made after this feature; the Rudiments tab with <b>Multiple bounce roll</b> selected, a slow tempo (60 BPM), <i>Settings → MIDI input</i> monitor visible in a second window if you can."],
+    [page("Steps", [
+        step("monitor", "On the Settings → MIDI input monitor, play one long buzz roll on the snare, then stop.",
+             "Hits appear one after another while the roll lasts. Note how many and how far apart they are.",
+             [num("bounce_count", "Hits shown for a 2 second roll", "hits"), num("bounce_gap", "The longest gap between two of them", "ms"),
+              attach("monitor_shot", "Screenshot of the monitor during the roll")]),
+        step("good", "Record a take of 2 repetitions (<b>R</b>) and play a good, closed buzz for the full length of each note.",
+             "No <i>Extra</i> hits for the bounces; the notes grade by their first hit; no <i>Buzz roll … broke up</i> line in the feedback.",
+             [txt("good_result", "The Results page: grades, extra, feedback", long=True), attach("good_shot", "Screenshot of Results")]),
+        step("broken", "Record again and stop buzzing halfway through each note.",
+             "The feedback says the buzz roll broke up and gives the longest silence; the grade is OK at best.",
+             [txt("broken_result", "The feedback line", long=True)]),
+        step("limit", "Is 120 ms about right? Play a buzz that you would call open (a few separate bounces) and one that is still closed.",
+             "The open one is reported as broken and the closed one is not.",
+             [txt("limit_view", "Which gap felt like the boundary, in ms", long=True)], status=False),
+        step("double", "Play a closed roll that is a bit loose: do double triggers or the pad's own ringing add hits that you did not play?",
+             "Not necessary: note what the take reports as extra hits outside the roll.", [txt("double_note", "What you saw", long=True)], status=False),
     ])],
 ))
 

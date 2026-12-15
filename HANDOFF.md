@@ -34,7 +34,7 @@ The hardware tasks (HW-*) have a step-by-step plan in `docs/hardware-test-plan.m
 | **CTL-7** [#11](https://github.com/pKasprowicz/roll-model/issues/11) | A second (XT) unit | code, device |
 | **CTL-8** [#12](https://github.com/pKasprowicz/roll-model/issues/12) | Blinking lights | code |
 | **RUD-1** [#14](https://github.com/pKasprowicz/roll-model/issues/14) | Check the flagged rows of `docs/rudiments.md` against the PAS chart | decision |
-| **RUD-2** [#18](https://github.com/pKasprowicz/roll-model/issues/18) | Make the buzz roll recordable | code |
+| **RUD-2** [#18](https://github.com/pKasprowicz/roll-model/issues/18) | Make the buzz roll recordable — **built 2026-12-15, on develop (unreleased):** `Kind::Buzz` for the rudiment's held note, `Expected.hold` (until the next note or the end of the measure), `absorb_rolls` in `analysis.rs` (the hits of its pad inside the hold are its bounces, not extra; `ScoringModel::buzz_gap` = 120 ms, a longer silence breaks it and caps the grade at OK), `NoteResult.roll`, a feedback line; `Rudiment::gradable` and the guards on Record are gone; owner check B6 pending (what a V31 sends for a buzz) | code, device |
 | **RUD-3** [#19](https://github.com/pKasprowicz/roll-model/issues/19) | Required flam and drag graces with a spacing check | code |
 | **RUD-4** [#20](https://github.com/pKasprowicz/roll-model/issues/20) | Grade the sticking | code, device |
 | **RUD-5** [#21](https://github.com/pKasprowicz/roll-model/issues/21) | Orchestrate a rudiment around the kit | code |

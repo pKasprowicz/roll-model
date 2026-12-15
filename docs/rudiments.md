@@ -37,7 +37,7 @@ The Roll Model staff has proportional spacing and no beams, so the timing is kep
 | 1 | Single stroke roll ★ | R L R L R L R L | 16ths, 2 beats | |
 | 2 | Single stroke four | R L R L · R L R L | per beat: three 16th-triplet strokes + an eighth, 2 beats | |
 | 3 | Single stroke seven | R L R L R L R | sextuplet (6 strokes) + a quarter, 2 beats | |
-| 4 | Multiple bounce roll | buzz | one held note | A closed (press) roll: cannot be graded stroke by stroke, see open questions |
+| 4 | Multiple bounce roll | buzz | one held note | A closed (press) roll: graded by its first hit and by whether the bounces go on to the end, see open questions |
 | 5 | Triple stroke roll | RRR LLL RRR LLL | 16th triplets, 12 strokes, 2 beats | |
 | 6 | Double stroke open roll ★ | RR LL RR LL | 16ths, 2 beats | |
 | 7 | Five stroke roll ★ | RR LL R | 2 diddles + accent ⚑ | |
@@ -112,7 +112,7 @@ Accents are on the main stroke of the flams unless said otherwise.
 - The hit window shrinks to 45 % of the distance to the neighbouring strokes (not below the "perfect" tolerance), because the usual ±100 ms would reach several strokes of a fast rudiment.
 - Accents are graded by the existing dynamics score.
 - Sticking cannot be heard by a drum module, so it is shown, not graded. It is used to report how even the two hands are: the expected stroke is known for every hit, so the Results tab averages timing and (unaccented) velocity per hand and the feedback names a hand that is late or softer.
-- The multiple bounce (buzz) roll is one held note and can only be listened to: Record is switched off for it.
+- The multiple bounce (buzz) roll is one held note, held until the next one. A take grades its first hit like any note, counts the hits that follow it on its pad until the note ends as the roll's bounces (they are not extra hits), and reports a roll that broke up: more than 120 ms (`ScoringModel::buzz_gap`) without a hit before the end. A broken roll scores at most OK. The 120 ms is a guess; nobody has recorded a buzz on a V31 yet (owner check B6).
 - A clean take is a whole take scoring 85 or better; its tempo is kept as the rudiment's best clean tempo.
 
 ## Links

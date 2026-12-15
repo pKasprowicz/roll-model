@@ -212,10 +212,6 @@ impl DrumApp {
     fn begin_take(&mut self) {
         self.ensure_audio();
         self.sync_control();
-        if self.source == Source::Rudiments && !self.rudiment().gradable() {
-            self.view.status = format!("{} cannot be graded stroke by stroke: use Listen.", self.rudiment().name);
-            return;
-        }
         let label = self.practice_label();
         let window = if self.source == Source::Rudiments { Window::Adaptive } else { Window::Fixed };
         let Some(plan) = self.plan_run(true) else { return };

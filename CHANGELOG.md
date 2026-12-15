@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Added
+- **The buzz roll can be recorded** (RUD-2): the multiple bounce roll (rudiment 4) in the Rudiments tab is graded by its first hit, its bounces up to the end of the note count as part of the roll and not as extra hits, and the take says when the roll broke up (a stretch of more than 120 ms without a hit before the note ends); a broken roll scores at most OK. *Record* is no longer switched off for it. The 120 ms is a first guess: it is not tried on a V31 yet.
 - **Accent patterns and a tap tempo for the free metronome** (FEAT-2): on the Metronome tab, click a beat circle to make that beat an accent, a normal beat or silent (a small dot: no click on that beat, its subdivisions still sound; a bar can never be all silent). The pattern is saved with the settings (`metro_pattern`). A **Tap tempo (T)** button and the `T` key set the tempo from your taps (a controller's tap button did this already); on the Score and Rudiments tabs `T` sets the practice tempo.
 
 ## [0.10.7] - 2026-12-14

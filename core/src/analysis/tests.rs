@@ -1,11 +1,79 @@
 use super::*;
 use crate::units::Quarters;
 
+fn held(t: f64, hold: f64, lane: Lane) -> Expected {
+    Expected { hold: Some(Seconds(hold)), ..exp(t, lane) }
+}
+/// A hit every `step` seconds from `from` up to and including `to`.
+fn buzz(from: f64, to: f64, step: f64, lane: Lane) -> Vec<Hit> {
+    (0..).map(|i| from + i as f64 * step).take_while(|t| *t <= to + 1e-9).map(|t| hit(t, lane)).collect()
+}
+
 fn exp(t: f64, lane: Lane) -> Expected {
-    Expected { note_idx: 0, t: Seconds(t), lane, dynamic: Dynamic::Normal, grace: false, hand: None }
+    Expected { note_idx: 0, t: Seconds(t), lane, dynamic: Dynamic::Normal, grace: false, hand: None, hold: None }
 }
 fn hit(t: f64, lane: Lane) -> Hit {
     Hit { t: Seconds(t), note: 0, velocity: 90, lane }
+}
+
+#[test]
+fn a_closed_roll_is_graded_by_its_first_hit_and_its_bounces_are_not_extra() {
+    let e = vec![held(0.0, 1.0, Lane::Snare)];
+    let r = analyze(&e, &buzz(0.005, 0.98, 0.03, Lane::Snare), &Tolerances::default(), Seconds::INFINITY);
+    assert_eq!(r.results[0].outcome.grade(), Some(Grade::Perfect));
+    assert_eq!(r.extra, 0, "the bounces belong to the roll");
+    let roll = r.results[0].roll.unwrap();
+    assert!(!roll.broken && roll.hits > 30, "{roll:?}");
+    assert!(roll.longest_gap.0 < 0.06, "{roll:?}");
+    assert!(!r.feedback.iter().any(|f| f.contains("Buzz roll")), "{:?}", r.feedback);
+}
+
+#[test]
+fn a_roll_that_stops_early_or_is_one_stroke_has_broken_up_and_is_no_better_than_ok() {
+    let e = vec![held(0.0, 1.0, Lane::Snare)];
+    let stopped = analyze(&e, &buzz(0.0, 0.3, 0.03, Lane::Snare), &Tolerances::default(), Seconds::INFINITY);
+    assert_eq!(stopped.results[0].outcome.grade(), Some(Grade::Ok), "well timed but not held");
+    let roll = stopped.results[0].roll.unwrap();
+    assert!(roll.broken && (roll.longest_gap.0 - 0.7).abs() < 0.01, "{roll:?}");
+    assert!(stopped.feedback.iter().any(|f| f.contains("Buzz roll: 1 of 1 broke up")), "{:?}", stopped.feedback);
+    let single = analyze(&e, &[hit(0.0, Lane::Snare)], &Tolerances::default(), Seconds::INFINITY);
+    assert!(single.results[0].roll.unwrap().broken);
+    let gap = analyze(
+        &e,
+        &[buzz(0.0, 0.4, 0.03, Lane::Snare), buzz(0.6, 0.97, 0.03, Lane::Snare)].concat(),
+        &Tolerances::default(),
+        Seconds::INFINITY,
+    );
+    assert!(gap.results[0].roll.unwrap().broken, "a gap of 200 ms in the middle");
+}
+
+#[test]
+fn only_the_hold_of_the_roll_and_its_own_pad_are_absorbed() {
+    let e = vec![held(0.0, 1.0, Lane::Snare), exp(1.0, Lane::Kick)];
+    let mut h = buzz(0.0, 0.98, 0.03, Lane::Snare);
+    h.push(hit(0.5, Lane::Tom1)); // another pad is an extra hit
+    h.push(hit(1.0, Lane::Kick)); // the next note
+    h.push(hit(1.15, Lane::Snare)); // after the roll
+    let r = analyze(&e, &h, &Tolerances::default(), Seconds::INFINITY);
+    assert_eq!(r.extra, 2, "the tom inside the roll and the snare after it");
+    assert_eq!(r.results[1].outcome.grade(), Some(Grade::Perfect), "the next note is its own");
+}
+
+#[test]
+fn a_roll_that_was_not_hit_is_missed_with_no_roll_figures() {
+    let r = analyze(&[held(0.0, 1.0, Lane::Snare)], &[], &Tolerances::default(), Seconds::INFINITY);
+    assert_eq!(r.results[0].outcome.grade(), Some(Grade::Missed));
+    assert!(r.results[0].roll.is_none());
+}
+
+#[test]
+fn a_rudiments_roll_is_held_until_the_next_repetition() {
+    let score = crate::rudiments::by_number(4).unwrap().build(2, crate::rudiments::Lead::Right);
+    let e = expected_notes(&score, 0, 1, 1.0);
+    assert_eq!(e.len(), 2);
+    let beat = 60.0 / crate::rudiments::BASE_BPM;
+    assert!((e[0].hold.unwrap().0 - 2.0 * beat).abs() < 1e-9, "{:?}", e[0].hold);
+    assert!((e[1].hold.unwrap().0 - 2.0 * beat).abs() < 1e-9, "the last one is held to the end of its measure");
 }
 
 #[test]

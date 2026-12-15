@@ -533,14 +533,11 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_roll_cannot_be_recorded_but_can_be_listened_to() {
+    fn a_closed_roll_can_be_recorded_like_any_rudiment() {
         let mut app = on_rudiments();
         app.select_rudiment(4);
         app.start_take();
-        assert!(app.practice.take.is_none(), "no take");
-        assert!(app.view.status.contains("cannot be graded"), "{}", app.view.status);
-        app.select_rudiment(16);
-        assert!(app.rudiment().gradable());
+        assert!(app.practice.take.is_some(), "a take is running: {}", app.view.status);
     }
 
     #[test]

@@ -53,6 +53,8 @@ pub struct ScoringModel {
     pub gap_share: f64,
     /// A grace note is matched with a hit at most this far from its time, seconds.
     pub grace_window: Seconds,
+    /// A buzz roll breaks up when no hit comes for this long while it is held, seconds.
+    pub buzz_gap: Seconds,
     /// Timing score: `exp(-mean|dt| / this) * exp(-spread / that)`, both in ms.
     pub timing_decay_mean_ms: f64,
     pub timing_decay_spread_ms: f64,
@@ -108,6 +110,7 @@ impl Default for ScoringModel {
             related_pad_penalty: Seconds(0.040),
             gap_share: 0.45,
             grace_window: Seconds(0.050),
+            buzz_gap: Seconds(0.120),
             timing_decay_mean_ms: 45.0,
             timing_decay_spread_ms: 120.0,
             weights_with_dynamics: Weights { accuracy: 0.55, timing: 0.25, extra: 0.10, dynamics: 0.10 },
@@ -196,6 +199,19 @@ pub struct Expected {
     pub dynamic: Dynamic,
     pub grace: bool,
     pub hand: Option<Hand>,
+    /// A buzz roll: how long it is held (until the next note); the hits inside it belong to it.
+    pub hold: Option<Seconds>,
+}
+
+/// What the bounces of a buzz roll did after its first hit.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Roll {
+    /// Hits that belong to it, the first included.
+    pub hits: usize,
+    /// The longest stretch with no hit, from the first hit to the end of the hold.
+    pub longest_gap: Seconds,
+    /// Whether the gap is longer than the model allows: the roll broke up.
+    pub broken: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -204,6 +220,8 @@ pub struct NoteResult {
     pub hit: Option<usize>,
     /// Hit time minus expected time, ms (positive = late).
     pub dt: Option<Millis>,
+    /// For a buzz roll that was hit: how closed it was.
+    pub roll: Option<Roll>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -296,7 +314,17 @@ pub fn expected_notes(score: &Score, from_measure: usize, to_measure: usize, tem
                 // Grace notes / flams land just before the beat, the earlier ones of a drag earlier still.
                 t -= GRACE_SPACING * f64::from(n.grace_order());
             }
-            Expected { note_idx: i, t, lane: n.lane, dynamic: n.dynamic, grace: n.is_grace(), hand: n.hand }
+            let hold = n.is_buzz().then(|| {
+                // Until the next note that is not a grace note, or the end of the measure.
+                let end_q = score
+                    .notes
+                    .iter()
+                    .filter(|m| !m.is_grace() && m.q.0 > n.q.0 + 1e-9)
+                    .map(|m| m.q)
+                    .fold(score.measures[n.measure].start_q + score.measures[n.measure].len_q, |a, b| if b.0 < a.0 { b } else { a });
+                score.tempo.q_to_sec(end_q, tempo_scale) - score.tempo.q_to_sec(n.q, tempo_scale)
+            });
+            Expected { note_idx: i, t, lane: n.lane, dynamic: n.dynamic, grace: n.is_grace(), hand: n.hand, hold }
         })
         .collect()
 }
@@ -387,7 +415,7 @@ pub fn analyze_with_model(
     }
     cands.sort_by(|a, b| a.cost.total_cmp(&b.cost));
 
-    let mut results = vec![NoteResult { outcome: Outcome::Graded(Grade::Missed), hit: None, dt: None }; expected.len()];
+    let mut results = vec![NoteResult { outcome: Outcome::Graded(Grade::Missed), hit: None, dt: None, roll: None }; expected.len()];
     let mut hit_match: Vec<Option<usize>> = vec![None; hits.len()];
     let mut e_taken = vec![false; expected.len()];
     for Candidate { expected: ei, hit: hi, wrong_pad: wrong, .. } in cands {
@@ -407,8 +435,9 @@ pub fn analyze_with_model(
         } else {
             Grade::Ok
         };
-        results[ei] = NoteResult { outcome: Outcome::Graded(grade), hit: Some(hi), dt: Some(dt) };
+        results[ei] = NoteResult { outcome: Outcome::Graded(grade), hit: Some(hi), dt: Some(dt), roll: None };
     }
+    absorb_rolls(expected, hits, model, &mut results, &mut hit_match);
     for (ei, e) in expected.iter().enumerate() {
         if results[ei].hit.is_none() && e.t + wins[ei] > elapsed {
             results[ei].outcome = Outcome::Pending;
@@ -418,6 +447,32 @@ pub fn analyze_with_model(
     let mut r = Report { results, expected: expected.to_vec(), hit_match, ..Default::default() };
     summarize(&mut r, hits, model);
     r
+}
+
+/// The hits that follow the first hit of a buzz roll, until its hold ends, are its bounces: they are
+/// not extra hits. A roll with a stretch longer than `model.buzz_gap` without a hit has broken up, and
+/// its grade is no better than OK however well it began.
+fn absorb_rolls(expected: &[Expected], hits: &[Hit], model: &ScoringModel, results: &mut [NoteResult], hit_match: &mut [Option<usize>]) {
+    for (ei, e) in expected.iter().enumerate() {
+        let (Some(hold), Some(first)) = (e.hold, results[ei].hit) else { continue };
+        let end = e.t + hold;
+        let mut times = vec![hits[first].t];
+        for (hi, h) in hits.iter().enumerate() {
+            if hit_match[hi].is_none() && (h.lane == e.lane || h.lane.related(e.lane)) && h.t > hits[first].t && h.t <= end {
+                hit_match[hi] = Some(ei);
+                times.push(h.t);
+            }
+        }
+        times.sort_by(Seconds::total_cmp);
+        let longest = times.windows(2).map(|w| w[1] - w[0]).chain(times.last().map(|t| end - *t)).fold(Seconds(0.0), Seconds::max);
+        let broken = longest > model.buzz_gap;
+        results[ei].roll = Some(Roll { hits: times.len(), longest_gap: longest, broken });
+        if broken {
+            if let Outcome::Graded(Grade::Perfect | Grade::Good) = results[ei].outcome {
+                results[ei].outcome = Outcome::Graded(Grade::Ok);
+            }
+        }
+    }
 }
 
 /// A hit that could be the one for a note: how far it is (the pairs with the smallest cost are
@@ -636,6 +691,12 @@ fn feedback(r: &Report, a: &Advice) -> Vec<String> {
         if ls.extra >= a.lane_extra {
             f.push(format!("{}: {} extra hits that are not in the score.", lane.label(), ls.extra));
         }
+    }
+    let rolls: Vec<&Roll> = r.results.iter().filter_map(|n| n.roll.as_ref()).collect();
+    let broken = rolls.iter().filter(|r| r.broken).count();
+    if broken > 0 {
+        let worst = rolls.iter().map(|r| r.longest_gap.millis().0).fold(0.0, f64::max);
+        f.push(format!("Buzz roll: {broken} of {} broke up (longest silence {worst:.0} ms): keep the bounces closer together and let the stick go on bouncing until the end.", rolls.len()));
     }
     if let Some(d) = r.dynamics_score {
         if d < a.dynamics_floor {

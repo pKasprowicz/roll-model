@@ -129,7 +129,7 @@ static CATALOGUE: [Rudiment; 40] = [
     rud(1, "Single stroke roll", Family::Roll, true, S16, "R L R L R L R L", "Alternating single strokes."),
     rud(2, "Single stroke four", Family::Roll, false, T16, "R L R L:3 R L R L:3", "Three quick strokes and one on the second half of the beat, twice."),
     rud(3, "Single stroke seven", Family::Roll, false, T16, "R L R L R L R:6", "Six quick strokes in a beat, then a seventh on the next."),
-    rud(4, "Multiple bounce roll", Family::Roll, false, S16, "Z:8", "A closed (buzz) roll: one held note. It can only be listened to, not graded stroke by stroke."),
+    rud(4, "Multiple bounce roll", Family::Roll, false, S16, "Z:8", "A closed (buzz) roll: one held note, played as many close bounces. A take grades the first hit and whether the bounces keep going to the end."),
     rud(5, "Triple stroke roll", Family::Roll, false, T16, "R R R L L L R R R L L L", "Three strokes with each hand in turn."),
     rud(6, "Double stroke open roll", Family::Roll, true, S16, "R R L L R R L L", "Double strokes: two with each hand."),
     rud(7, "Five stroke roll", Family::Roll, true, S16, "R R L L R>", "Two diddles and an accent."),
@@ -237,11 +237,6 @@ fn parse(unit: f64, pattern: &str) -> Result<Vec<Stroke>, String> {
 }
 
 impl Rudiment {
-    /// Whether a take of it can be graded: a buzz roll cannot.
-    pub fn gradable(&self) -> bool {
-        !self.cell().strokes.iter().any(|s| s.buzz)
-    }
-
     /// One repetition in the right-hand lead. The patterns are fixed and tested, so a bad one is a bug.
     pub fn cell(&self) -> Cell {
         let strokes = parse(self.unit, self.pattern).unwrap_or_else(|e| panic!("rudiment {}: {e}", self.name));
@@ -324,7 +319,13 @@ impl Rudiment {
                     staff_step: step,
                     head,
                     dynamic: if accent { Dynamic::Accent } else { Dynamic::Normal },
-                    kind: if grace_order > 0 { Kind::grace(grace_order) } else { Kind::Main },
+                    kind: if grace_order > 0 {
+                        Kind::grace(grace_order)
+                    } else if stroke.buzz {
+                        Kind::Buzz
+                    } else {
+                        Kind::Main
+                    },
                     hand,
                     stem: Some(Stem::Up),
                 };
@@ -513,13 +514,12 @@ mod tests {
     }
 
     #[test]
-    fn a_buzz_roll_is_one_note_and_cannot_be_graded() {
+    fn a_buzz_roll_is_one_held_note_per_repetition_and_the_only_one() {
         let r = rudiment(4);
-        assert!(!r.gradable());
-        assert!(all().iter().filter(|r| r.gradable()).count() == 39);
+        assert_eq!(all().iter().filter(|r| r.cell().strokes.iter().any(|s| s.buzz)).count(), 1);
         let score = r.build(2, Lead::Right);
         assert_eq!(score.notes.len(), 2);
-        assert!(score.notes.iter().all(|n| n.hand.is_none() && !n.is_grace()));
+        assert!(score.notes.iter().all(|n| n.hand.is_none() && n.is_buzz() && !n.is_grace()));
     }
 
     #[test]
@@ -530,7 +530,7 @@ mod tests {
         assert_eq!(rudiment(16).default_lead(), Lead::Right, "a paradiddle repeats as it is");
         assert_eq!(rudiment(1).default_lead(), Lead::Right);
         assert_eq!(rudiment(4).default_lead(), Lead::Right);
-        for r in all().iter().filter(|r| r.gradable()) {
+        for r in all().iter().filter(|r| !r.cell().strokes.iter().any(|s| s.buzz)) {
             let score = r.build(4, r.default_lead());
             let main: Vec<Hand> = score.notes.iter().filter(|n| !n.is_grace()).filter_map(|n| n.hand).collect();
             let per_cell = r.cell().strokes.len();

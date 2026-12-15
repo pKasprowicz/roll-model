@@ -226,7 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn a_closed_roll_is_not_started_and_says_why() {
+    fn a_closed_roll_is_started_by_the_trigger_like_any_rudiment() {
         let mut app = app();
         app.view.tab = Tab::Rudiments;
         app.sync_source();
@@ -234,8 +234,7 @@ mod tests {
         let t0 = Instant::now();
         hit(&mut app, t0, Lane::Crash1, 0);
         hit(&mut app, t0, Lane::Tom1, 100);
-        assert!(!recording(&app));
-        assert!(app.view.status.contains("cannot be graded"), "{}", app.view.status);
+        assert!(recording(&app), "{}", app.view.status);
     }
 
     #[test]

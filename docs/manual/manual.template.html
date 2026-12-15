@@ -332,7 +332,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <li>With <strong>ladder</strong> ticked, the tempo goes up by 5 BPM after every clean take (as long as you played it at the current tempo or faster), so you climb as long as you play cleanly.</li>
 </ul>
 <div class="callout tip"><strong class="label">The PAS advice</strong>Practise every rudiment open (slow) to close (fast) to open (slow), or at an even moderate march tempo. The tempo slider, loop and ladder are made for exactly that.</div>
-<div class="callout"><strong class="label">Buzz roll</strong>The multiple bounce roll (rudiment 4) is one held note. A drum module cannot be graded stroke by stroke on a buzz, so <em>Record</em> is switched off for it. You can still listen to it.</div>
+<div class="callout"><strong class="label">Buzz roll</strong>The multiple bounce roll (rudiment 4) is one held note: you play it as many close bounces. A take grades the <em>first hit</em> like any note, counts the bounces that follow it up to the end of the note as part of the roll (not as extra hits), and says when the roll <em>broke up</em>: a stretch of more than 120 ms without a hit before the note ends. A roll that broke up cannot score better than OK. The 120 ms is a first guess, not yet tried on a drum module.</div>
 
 <h3 id="rud-grading">How rudiments are graded</h3>
 <p>Grading works as for a score (<a href="#grading">How grading works</a>), with differences made for fast, repeated patterns:</p>
@@ -413,7 +413,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <li>A wrong order, a late second hit, or a hit of another instrument in between starts the wait over. Hitting the first instrument again restarts the half second.</li>
 <li>Under the score a grey line names the pair; it turns green while the program waits for the second hit.</li>
 <li>Choose instruments you do not play right before you start, for example a crash followed by a tom. The same instrument twice is allowed too.</li>
-<li>It is off until you switch it on. A closed (buzz) roll in the Rudiments tab cannot be recorded, so the trigger says so instead.</li>
+<li>It is off until you switch it on. The closed (buzz) roll in the Rudiments tab is recorded like the others.</li>
 </ul>
 
 <h3 id="set-controller">Controller</h3>
@@ -652,7 +652,7 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <table>
 <thead><tr><th>Key</th><th>Action</th></tr></thead>
 <tbody>
-<tr><td><kbd>R</kbd></td><td>Record a take (needs a score or a gradable rudiment); the start trigger does the same from the kit</td></tr>
+<tr><td><kbd>R</kbd></td><td>Record a take (needs a score or a rudiment); the start trigger does the same from the kit</td></tr>
 <tr><td><kbd>L</kbd></td><td>Listen / stop listening</td></tr>
 <tr><td><kbd>K</kbd></td><td>Click on or off</td></tr>
 <tr><td><kbd>M</kbd></td><td>Metronome start or stop</td></tr>

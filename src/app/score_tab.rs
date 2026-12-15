@@ -13,7 +13,7 @@ use crate::widgets;
 
 use super::session::score_q;
 use super::take::signed_secs;
-use super::{DrumApp, Source, TAKE_LINE_HEIGHT};
+use super::{DrumApp, TAKE_LINE_HEIGHT};
 
 impl DrumApp {
     pub(super) fn score_tab(&mut self, ui: &mut egui::Ui) {
@@ -76,13 +76,8 @@ impl DrumApp {
                     self.press(Action::Stop);
                 }
             } else {
-                let gradable = self.source == Source::Score || self.rudiment().gradable();
                 let record = egui::Button::new(RichText::new("⏺ Record (R)").strong().color(theme::RED));
-                if ui
-                    .add_enabled(gradable, record)
-                    .on_disabled_hover_text("A closed roll cannot be graded stroke by stroke: use Listen")
-                    .clicked()
-                {
+                if ui.add(record).clicked() {
                     self.press(Action::Record);
                 }
             }

@@ -90,6 +90,8 @@ pub enum Dynamic {
 pub enum Kind {
     #[default]
     Main,
+    /// A buzz (closed) roll: one note that is held until the next one, played as many close bounces.
+    Buzz,
     /// 1 = the one right before its main note, 2 = the one before that (a drag has two). Never 0.
     Grace { order: NonZeroU8 },
 }
@@ -108,13 +110,16 @@ impl ScoreNote {
     pub fn is_ghost(&self) -> bool {
         self.dynamic == Dynamic::Ghost
     }
+    pub fn is_buzz(&self) -> bool {
+        self.kind == Kind::Buzz
+    }
     pub fn is_grace(&self) -> bool {
         matches!(self.kind, Kind::Grace { .. })
     }
     /// For a grace note, how far before its main note it comes (1 or 2); 0 for any other note.
     pub fn grace_order(&self) -> u8 {
         match self.kind {
-            Kind::Main => 0,
+            Kind::Main | Kind::Buzz => 0,
             Kind::Grace { order } => order.get(),
         }
     }

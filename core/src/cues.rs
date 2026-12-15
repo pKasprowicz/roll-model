@@ -86,7 +86,7 @@ mod tests {
     use crate::units::Seconds;
 
     fn note(lane: Lane, t: f64) -> Expected {
-        Expected { note_idx: 0, t: Seconds(t), lane, dynamic: Dynamic::Normal, grace: false, hand: None }
+        Expected { note_idx: 0, t: Seconds(t), lane, dynamic: Dynamic::Normal, grace: false, hand: None, hold: None }
     }
 
     #[test]
