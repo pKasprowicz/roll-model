@@ -490,7 +490,9 @@ impl DrumApp {
                     Some(port) => ui.label(RichText::new(format!("⏺ {port}")).color(theme::GREEN)),
                     None => ui.label(RichText::new("⏺ no MIDI input").color(theme::RED)),
                 };
-                if let Some(controls::ControllerLabel { text, connected }) = self.controller.label(!self.cfg.controller_preset.is_empty()) {
+                if let Some(controls::ControllerLabel { text, connected }) =
+                    self.controller.label(controls::PresetChoice::of(&self.cfg.controller_preset))
+                {
                     let indicator = egui::Label::new(RichText::new(text).color(if connected { theme::GREEN } else { theme::RED }))
                         .sense(egui::Sense::click());
                     let response = ui

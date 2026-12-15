@@ -96,7 +96,7 @@ impl Controller {
 
     /// For the top bar, like the MIDI input indicator: the port and the layer
     /// in use, and whether the controller is connected. `None` if none is chosen.
-    pub(super) fn label(&self, chosen: bool) -> Option<ControllerLabel> {
+    pub(super) fn label(&self, preset: PresetChoice) -> Option<ControllerLabel> {
         match self.link.as_ref() {
             Some(link) => Some(ControllerLabel {
                 text: match link.mapper.layer_name() {
@@ -105,7 +105,27 @@ impl Controller {
                 },
                 connected: true,
             }),
-            None => chosen.then(|| ControllerLabel { text: "⏺ no controller".to_string(), connected: false }),
+            None => match preset {
+                PresetChoice::Chosen => Some(ControllerLabel { text: "⏺ no controller".to_string(), connected: false }),
+                PresetChoice::NoneChosen => None,
+            },
+        }
+    }
+}
+
+/// Whether a controller preset is chosen in the settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PresetChoice {
+    Chosen,
+    NoneChosen,
+}
+
+impl PresetChoice {
+    pub(super) fn of(name: &str) -> Self {
+        if name.is_empty() {
+            Self::NoneChosen
+        } else {
+            Self::Chosen
         }
     }
 }
