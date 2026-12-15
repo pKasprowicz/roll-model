@@ -57,6 +57,12 @@ def main() -> None:
     except ValueError as e:
         sys.exit(f"diary: {e}")
 
+    # The owner's check wizard is one self-contained page; it keeps its answers in the visitor's browser.
+    wizard = ROOT / "docs" / "owner-checks.html"
+    if wizard.exists():
+        (out / "owner-checks").mkdir(parents=True, exist_ok=True)
+        (out / "owner-checks" / "index.html").write_bytes(wizard.read_bytes())
+
     ver = build_manual.version()
     text = TEMPLATE.read_text(encoding="utf-8")
     replacements = {
