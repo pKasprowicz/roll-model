@@ -28,6 +28,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # A release tag names the version of the files, its changelog section is dated and has its
+      # paragraph, and [Unreleased] is empty (tools/release.py); a mistake stops the build early.
+      - name: Check the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python3 tools/release.py check --tag "$GITHUB_REF_NAME"
       - id: decide
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$GITHUB_REF_NAME" = "preview" ]; then
