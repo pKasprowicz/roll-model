@@ -101,7 +101,7 @@ DONE = [
 ]
 
 WAITING = [
-    ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes, built and unreleased"),
+    ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes (released in 0.10.7)"),
     ("RV-62: allocation in the audio callback", "a hardware session"),
     ("CTL-5, CTL-6, CTL-7, RUD-4", "not checks: they need devices you may not have"),
 ]
@@ -109,12 +109,12 @@ WAITING = [
 CHECKS = []
 
 CHECKS.append(check(
-    "A5", "A. The current build", "Recording N passes (#111, #113)", ["#111", "#113"], "the develop build; the V31 helps but is not needed",
+    "A5", "A. The current build", "Recording N passes (#111, #113)", ["#111", "#113"], "the 0.10.7 release; the V31 helps but is not needed",
     "15 min", "closing FEAT-8 and FEAT-10",
     "<p><b>What changed.</b> The <i>passes</i> box now also counts the takes of a recording: with 3 passes, <b>Record</b> makes three takes one "
     "after the other, each with its own count-in, and the status line sums them up at the end. <i>unlimited</i> records until you stop. "
     "Without the V31 you can let the takes run with no hits (they grade as all missed), which is enough for the counting.</p>",
-    ["The develop build made after this feature (commit 59dfe27 or later); the sample score open on the Score tab; <i>count-in bars</i> = 1; <i>click (K)</i> ticked."],
+    ["Roll Model 0.10.7 or later (the title bar says which); the sample score open on the Score tab; <i>count-in bars</i> = 1; <i>click (K)</i> ticked."],
     [page("Steps", [
         step("three", "Set <b>passes</b> to <b>3</b>, press <b>⏺ Record (R)</b> and play along (or just wait) through the three takes.",
              "The status line says <i>pass 1 of 3</i>, then <i>pass 2 of 3</i>, <i>pass 3 of 3</i>; each pass has its count-in and click; "
@@ -132,19 +132,37 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
+    "A6", "A. The current build", "The build name in the title bar", ["–"], "the release archive and a build from a branch",
+    "10 min", "knowing which build a report came from",
+    "<p><b>What changed.</b> The title bar, the start-up window and the text report of a take name the build: a release shows its version "
+    "(<code>0.10.7</code>); any other build shows the last release and the commit (<code>0.10.7+abc1234</code>, with <code>-dirty</code> "
+    "when files git tracks were changed). The build from a tag has only been checked by reading the code, never opened.</p>",
+    ["The 0.10.7 archive from the GitHub release page, unpacked; for step 3, a build you made yourself with <code>cargo run</code>."],
+    [page("Steps", [
+        step("release", "Start the program from the release archive and read the <b>title bar</b>.",
+             "<code>Roll Model 0.10.7</code>, with no commit after the version.", [txt("release_title", "The title bar, as shown")]),
+        step("splash", "Look at the start-up window while it loads.", "It says <i>Version 0.10.7</i>."),
+        step("own", "Start a build from your own checkout (<code>cargo run --release</code>).",
+             "The title bar shows the version with <code>+</code> and a short commit (and <code>-dirty</code> if you have uncommitted changes).",
+             [txt("own_title", "The title bar, as shown")]),
+        step("report", "Make a take, open <b>Results</b> and use <b>Copy report</b>.", "The report has a <i>Version</i> line with the same text as the title bar."),
+    ])],
+))
+
+CHECKS.append(check(
     "A4", "A. The current build", "The diary site", ["–"], "a browser", "10 min", "telling people about it",
     "<p>The public development diary is built from <code>develop</code>. This is a read-through by a person: "
     "<a href='https://pkasprowicz.github.io/roll-model/diary/'>pkasprowicz.github.io/roll-model/diary/</a>. "
-    "<b>Known:</b> the site's start page does not link to the diary until the next release.</p>",
+    "The start page links to it since 0.10.7.</p>",
     ["Open the diary address in a browser (no build, no program)."],
     [page("Look", [
-        step("list", "The list shows <b>five entries</b>, the newest first; open each, follow the links in them (issues, the manual, the roadmap).",
+        step("list", "The list shows <b>six entries</b>, the newest first; open each, follow the links in them (issues, the manual, the roadmap).",
              "Every entry opens; no link is dead.", [txt("dead", "Dead or wrong links (address and where)", long=True)]),
         step("roadmap", "Open <code>/diary/roadmap/</code>: three lists, <b>Now</b>, <b>Next</b>, <b>Later</b>.",
              "They hold what you expect. (A label change on GitHub — <code>roadmap:now</code>, <code>roadmap:next</code>, "
              "<code>roadmap:later</code> — shows within a day.)",
              [txt("roadmap_note", "What is missing or in the wrong list", long=True)]),
-        step("feed", "Open <code>/diary/feed.xml</code> in a feed reader or the browser.", "Five entries with summaries."),
+        step("feed", "Open <code>/diary/feed.xml</code> in a feed reader or the browser.", "Six entries with summaries."),
         step("phone", "Open the diary on a phone, or in a narrow browser window.", "The text is readable; nothing scrolls sideways.",
              [attach("shot", "Screenshot if something is off")]),
         step("read", "Read it as a drummer who has never seen the project.",
