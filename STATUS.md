@@ -8,7 +8,7 @@ What is true now, on one page. The task list is [`HANDOFF.md`](HANDOFF.md) and t
 
 A Rust desktop program (eframe/egui 0.29) that loads a MusicXML or MIDI drum score and shows it (Score tab), practises the 40 PAS rudiments like a score (Rudiments tab), captures MIDI from a Roland V31 drum module and draws the hits under the notes, grades the drummer, plays the score back (Listen), has a free metronome, and can be driven by a control surface. Version: see `Cargo.toml`. It is released on GitHub (Windows and Linux archives).
 
-**Never run on the real V31 or heard on real speakers by the author's tools.** The grading, matching and scheduling are tested against fakes (`Sink`, a manual `Clock`, simulated callbacks); the hardware tasks (HW-*, AUD-*, SND-*) in `HANDOFF.md` are for the owner, with the plan in `docs/hardware-test-plan.md`.
+**The author's tools never touch the real V31 or real speakers.** The grading, matching and scheduling are tested against fakes (`Sink`, a manual `Clock`, simulated callbacks); what needs a device or ears is checked by the owner with `docs/owner-checks.html` (results under `docs/owner-results/`), and the hardware tasks (HW-*, AUD-*, SND-*) are in `HANDOFF.md`. The V31 has been tried on Windows: the count-in and MIDI clock, passes and the screen keep-awake are confirmed there; what is still unchecked is in the `WAITING` list of `tools/owner_checks/data.py`.
 
 ## The two crates
 
@@ -31,7 +31,7 @@ A Rust desktop program (eframe/egui 0.29) that loads a MusicXML or MIDI drum sco
 ## How to work
 
 - `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test --release --locked` are what CI runs on every push to `develop` (the site build too: the manual and the developer guide read the source for their excerpts, so a renamed item shows up as a failed build there).
-- One commit per change, with the tests green. User-visible changes go under `[Unreleased]` in `CHANGELOG.md`; a release bumps `Cargo.toml`, `core/Cargo.toml` and `Cargo.lock`, merges `develop` into `main` and tags `vX.Y.Z` (the tag builds the release).
+- One commit per change, with the tests green. User-visible changes go under `[Unreleased]` in `CHANGELOG.md`. The release steps and the working rules are in `CLAUDE.md`; `python3 tools/release.py check` verifies the versions and the changelog, and `release.py after` lists what follows a release.
 - `UPDATE_SNAPSHOTS=1 cargo test -p roll-model-core --test musicxml_import` rewrites the import snapshots; `docs/manual/rudiments.json` is rewritten by `cargo run -p roll-model-core --example dump_rudiments` (a test says when it is stale).
 - `examples/basic_rock_beat.musicxml` is the sample every test leans on; if you edit it, update `parses_sample` and the snapshots.
 
@@ -39,7 +39,6 @@ A Rust desktop program (eframe/egui 0.29) that loads a MusicXML or MIDI drum sco
 
 - The V31's note map is the common Roland map, unverified; the hi-hat pedal polarity is the Roland convention, unverified. MIDI learn exists in Settings.
 - The kit is synthesised and simple; cymbals have been tested by their spectra, not by ear.
-- The click is scheduled by two threads (`Metronome`, `Player`): RV-30.
 - Not drawn: ties; D.S./D.C./coda are not followed; `score-timewise` is refused; only the first drum part of a file is read.
 - Takes are not kept between sessions (the CSV export exists); a progress log per score is the natural next feature.
 - Keyboard pads are timestamped at frame time (about 16 ms): for testing, not for timing.
