@@ -10,7 +10,7 @@ use super::metro_state::{MetroKey, Run};
 use super::session::{nothing_audible, Heard};
 use super::{DrumApp, RESTART_DELAY};
 use crate::audio::HAS_AUDIO;
-use crate::config::{limits, Subdivision};
+use crate::config::{bar_levels, cycle_beat, limits, BeatLevel, Subdivision};
 use crate::controller::Action;
 use crate::playback::{self, PlayOptions, Player};
 use crate::practice::Ramp;
@@ -19,7 +19,12 @@ use crate::widgets;
 
 impl DrumApp {
     fn metro_key(&self) -> MetroKey {
-        MetroKey { tempo_tenths: (self.cfg.metro_bpm * 10.0).round() as i32, beats: self.cfg.metro_beats, subdivision: self.cfg.metro_sub }
+        MetroKey {
+            tempo_tenths: (self.cfg.metro_bpm * 10.0).round() as i32,
+            beats: self.cfg.metro_beats,
+            subdivision: self.cfg.metro_sub,
+            levels: bar_levels(&self.cfg.metro_pattern, self.cfg.metro_beats),
+        }
     }
 
     /// The metronome gets `metro_ramp_bpm` faster every `metro_ramp_bars` bars.
@@ -64,7 +69,7 @@ impl DrumApp {
         }
         let sub = self.cfg.metro_sub;
         let bpm = self.cfg.metro_bpm as f64;
-        let (mut cues, bar_len) = playback::metronome_cues(bpm, self.cfg.metro_beats, sub);
+        let (mut cues, bar_len) = playback::metronome_cues(bpm, self.cfg.metro_beats, sub, &self.cfg.metro_pattern);
         if opts.clock.is_some() {
             cues = playback::with_clock(cues, playback::metronome_clock(bpm, self.cfg.metro_beats));
         }
@@ -107,9 +112,18 @@ impl DrumApp {
             widgets::roomy(ui);
             let running = self.metro_run.is_running();
             let label = if running { "⏹ Stop (M)" } else { "⏵ Start (M)" };
-            if ui.button(RichText::new(label).strong().size(22.0)).clicked() {
-                self.press(Action::Metronome);
-            }
+            ui.horizontal(|ui| {
+                if ui.button(RichText::new(label).strong().size(22.0)).clicked() {
+                    self.press(Action::Metronome);
+                }
+                if ui
+                    .button(RichText::new("Tap tempo (T)").size(22.0))
+                    .on_hover_text("Tap it in time: from the second tap on it sets the tempo. Taps more than two seconds apart start again.")
+                    .clicked()
+                {
+                    self.press(Action::TapTempo);
+                }
+            });
             ui.add_space(6.0);
             widgets::Slider::new("tempo", &mut self.cfg.metro_bpm, limits::METRO_BPM.range()).suffix(" BPM").show(ui);
             widgets::Slider::new("beats per bar", &mut self.cfg.metro_beats, 1..=12).show(ui);
@@ -131,7 +145,7 @@ impl DrumApp {
         ui.add_space(8.0);
         ui.label(
             RichText::new(
-                "Changes while it runs take effect after a moment. The first beat of each bar is accented; subdivisions are softer.",
+                "Changes while it runs take effect after a moment. Click a beat below to make it an accent, a normal beat or silent; subdivisions are softer.",
             )
             .small()
             .weak(),
@@ -140,24 +154,43 @@ impl DrumApp {
         self.beat_lights(ui);
     }
 
-    /// One circle per beat of the bar; the current beat lights up and fades.
-    fn beat_lights(&self, ui: &mut egui::Ui) {
+    /// One circle per beat of the bar; the current beat lights up and fades. A click on a circle moves
+    /// that beat on: accent (red, thick), normal, silent (a small dot).
+    fn beat_lights(&mut self, ui: &mut egui::Ui) {
         let beats = self.cfg.metro_beats.max(1);
+        let levels = bar_levels(&self.cfg.metro_pattern, beats);
         let (radius, gap) = (22.0_f32, 14.0_f32);
         // Room for the outline of the first circle, which the painter would clip.
         let margin = 6.0_f32;
         let size = vec2(2.0 * margin + beats as f32 * (2.0 * radius + gap), 2.0 * radius + 8.0);
-        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        let step = 2.0 * radius + gap;
+        if let Some(pos) = response.interact_pointer_pos().filter(|_| response.clicked()) {
+            let beat = ((pos.x - rect.left() - margin + gap / 2.0) / step).floor();
+            if beat >= 0.0 {
+                self.cfg.metro_pattern = cycle_beat(&self.cfg.metro_pattern, beats, beat as usize);
+            }
+        }
+        response.on_hover_text("Click a beat: accent, normal, silent.");
         let painter = ui.painter_at(rect);
         let current = self.metro_run.beat_at(self.shown_now()).map(|(beat, into)| (beat as u64 % beats as u64, 1.0 - into));
         let outline = ui.visuals().widgets.noninteractive.fg_stroke.color.gamma_multiply(0.5);
         for b in 0..beats {
-            let centre = pos2(rect.left() + margin + radius + b as f32 * (2.0 * radius + gap), rect.center().y);
-            let colour = if b == 0 { theme::RED } else { theme::ACCENT };
-            painter.circle_stroke(centre, radius, Stroke::new(1.5_f32, outline));
-            if let Some((index, brightness)) = current {
-                if index == b as u64 {
-                    painter.circle_filled(centre, radius, colour.gamma_multiply(0.25 + 0.75 * brightness));
+            let centre = pos2(rect.left() + margin + radius + b as f32 * step, rect.center().y);
+            let level = levels[b as usize];
+            match level {
+                BeatLevel::Off => {
+                    painter.circle_filled(centre, 4.0, outline);
+                }
+                BeatLevel::Accent | BeatLevel::Beat => {
+                    let colour = if level == BeatLevel::Accent { theme::RED } else { theme::ACCENT };
+                    let width = if level == BeatLevel::Accent { 3.0_f32 } else { 1.5_f32 };
+                    painter.circle_stroke(centre, radius, Stroke::new(width, if level == BeatLevel::Accent { colour } else { outline }));
+                    if let Some((index, brightness)) = current {
+                        if index == b as u64 {
+                            painter.circle_filled(centre, radius, colour.gamma_multiply(0.25 + 0.75 * brightness));
+                        }
+                    }
                 }
             }
         }

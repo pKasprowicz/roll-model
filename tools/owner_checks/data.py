@@ -101,6 +101,7 @@ DONE = [
 ]
 
 WAITING = [
+    ("Closing FEAT-2 (#32)", "check A7: accent patterns and tap tempo (built, not yet released)"),
     ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes (released in 0.10.7)"),
     ("RV-62: allocation in the audio callback", "a hardware session"),
     ("CTL-5, CTL-6, CTL-7, RUD-4", "not checks: they need devices you may not have"),
@@ -128,6 +129,30 @@ CHECKS.append(check(
         step("one", "Set passes to 1 and record.", "One take as before: the status line shows <i>Take 1: …</i>, no pass text."),
         step("feel", "Is the gap between the passes (the next count-in) right for practice, or should the passes run on without one?", None,
              [txt("gap", "Your view", long=True)], status=False),
+    ])],
+))
+
+CHECKS.append(check(
+    "A7", "A. The current build", "Accent patterns and tap tempo on the Metronome tab (#32)", ["#32"], "a develop build; headphones or speakers",
+    "10 min", "closing FEAT-2",
+    "<p><b>What changed.</b> On the Metronome tab each beat circle can be clicked to make that beat an <i>accent</i> (thick red ring), a "
+    "<i>normal</i> beat or <i>silent</i> (a small dot). A <b>Tap tempo (T)</b> button and the <b>T</b> key set the tempo from your taps.</p>",
+    ["A build made after this feature (the title bar shows the commit); the Metronome tab open; click on, subdivision <i>none</i>, 4 beats, about 100 BPM."],
+    [page("Steps", [
+        step("cycle", "Click the second circle once, twice, three times.", "It becomes an accent (thick red ring), then normal, then silent (a dot); the first click on the first circle makes it normal.",
+             [attach("cycle_shot", "Screenshot of the circles in three states")]),
+        step("hear", "Press <b>Start (M)</b> with the pattern accent, normal, silent, normal.",
+             "You hear a high click, a normal one, a gap (the bar keeps its length), a normal one. The lights still run through all four beats.",
+             [txt("hear_note", "What you heard", long=True)]),
+        step("sub", "Set the subdivision to <b>eighths</b> while it runs.", "After a moment it restarts; the silent beat has no main click, but its half beat still sounds."),
+        step("last", "Make every beat silent, one at a time.", "The last sounding beat skips <i>silent</i>: the bar cannot become all silent."),
+        step("beats", "Change <b>beats per bar</b> to 6, then back to 4.", "The beats you set keep their levels; new beats are normal."),
+        step("keep", "Close the program and open it again.", "The pattern is as you left it."),
+        step("tap", "Click <b>Tap tempo (T)</b> four times in a steady rhythm, and again with the <b>T</b> key.",
+             "From the second tap the tempo (and the status line) follows your taps; a pause of more than two seconds starts again.",
+             [num("tap_bpm", "The tempo after tapping 4 times at about 80 BPM", "BPM")]),
+        step("feel", "Is clicking a circle a good way to set an accent, and is the accent loud enough to tell from a normal beat?", None,
+             [txt("accent_view", "Your view", long=True)], status=False),
     ])],
 ))
 

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::config::Subdivision;
+use crate::config::{BeatLevel, Subdivision};
 use crate::control::SoundSwitches;
 use crate::playback::Player;
 use crate::practice::Ramp;
@@ -13,11 +13,13 @@ use crate::practice::Ramp;
 use super::debounce::Debounce;
 
 /// What the running metronome plays; a change of it restarts it once it has settled.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct MetroKey {
     pub(super) tempo_tenths: i32,
     pub(super) beats: u32,
     pub(super) subdivision: Subdivision,
+    /// The level of every beat of the bar (`config::bar_levels`).
+    pub(super) levels: Vec<BeatLevel>,
 }
 
 /// A running metronome and what it was started with.
@@ -119,7 +121,7 @@ mod tests {
     use super::*;
 
     fn key(beats: u32) -> MetroKey {
-        MetroKey { tempo_tenths: 1000, beats, subdivision: Subdivision::None }
+        MetroKey { tempo_tenths: 1000, beats, subdivision: Subdivision::None, levels: crate::config::bar_levels(&[], beats) }
     }
 
     fn running(zero: Instant) -> MetroState {
@@ -158,5 +160,17 @@ mod tests {
         assert!(!m.poll(key(3), t0 + Duration::from_millis(200), delay).restart);
         assert!(m.poll(key(3), t0 + Duration::from_millis(300), delay).restart);
         assert!(!MetroState::new().poll(key(3), t0, delay).restart, "a stopped metronome has nothing to restart");
+    }
+
+    #[test]
+    fn a_changed_beat_pattern_restarts_it_too() {
+        use crate::config::{bar_levels, BeatLevel};
+        let t0 = Instant::now();
+        let delay = Duration::from_millis(300);
+        let mut m = running(t0);
+        let mut accented = key(4);
+        accented.levels = bar_levels(&[BeatLevel::Accent, BeatLevel::Off], 4);
+        assert!(!m.poll(accented.clone(), t0, delay).restart);
+        assert!(m.poll(accented, t0 + delay, delay).restart);
     }
 }

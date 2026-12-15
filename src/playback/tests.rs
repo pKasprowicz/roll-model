@@ -623,7 +623,7 @@ fn a_clock_cue_goes_out_only_when_the_clock_is_wanted() {
 #[test]
 fn a_run_sends_start_then_the_ticks_and_ends_with_the_end_of_the_music() {
     let c = SoundSwitches::new();
-    let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None).0, metronome_clock(600.0, 1));
+    let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None, &[]).0, metronome_clock(600.0, 1));
     let ev = run_fake(&ManualClock::new(), &bar, 0.1, &c, &AtomicBool::new(false));
     let clock = clock_events(&ev);
     assert_eq!(clock.first(), Some(&ClockMsg::Start));
@@ -635,7 +635,7 @@ fn a_run_sends_start_then_the_ticks_and_ends_with_the_end_of_the_music() {
 fn a_looping_metronome_sends_start_once_and_goes_on_ticking() {
     let c = SoundSwitches::new();
     c.set_passes(Passes::Unlimited);
-    let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None).0, metronome_clock(600.0, 1));
+    let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None, &[]).0, metronome_clock(600.0, 1));
     let clock = ManualClock::new();
     clock.at(Duration::from_millis(460), || c.set_passes(Passes::ONCE));
     let ev = run_fake(&clock, &bar, 0.1, &c, &AtomicBool::new(false));
@@ -651,7 +651,7 @@ fn stopping_a_run_tells_the_sink_so_the_clock_can_be_stopped() {
     let stop = AtomicBool::new(false);
     let clock = ManualClock::new();
     clock.at(Duration::from_millis(150), || stop.store(true, Ordering::Relaxed));
-    let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None).0, metronome_clock(600.0, 1));
+    let bar = with_clock(metronome_cues(600.0, 1, Subdivision::None, &[]).0, metronome_clock(600.0, 1));
     let ev = run_fake(&clock, &bar, 0.1, &c, &stop);
     assert_eq!(ev.last(), Some(&Ev::MusicEnded));
 }

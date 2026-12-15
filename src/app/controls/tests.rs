@@ -66,6 +66,15 @@ fn on_the_metronome_tab_the_tempo_controls_set_its_bpm() {
 }
 
 #[test]
+fn the_tap_key_taps_the_metronome_tempo_on_its_tab() {
+    let mut app = app_with_score();
+    app.view.tab = Tab::Metronome;
+    app.press(Action::TapTempo);
+    assert_eq!(app.view.status, "Tap the tempo…", "one tap is not a tempo yet");
+    assert_eq!(app.cfg.metro_bpm, 100.0);
+}
+
+#[test]
 fn range_encoders_keep_the_range_valid() {
     let mut app = app_with_score();
     let last = app.practice.score.as_ref().unwrap().measures().len() - 1;

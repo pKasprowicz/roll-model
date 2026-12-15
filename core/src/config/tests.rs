@@ -65,6 +65,7 @@ fn roundtrip() {
         metro_bpm: 133.5,
         metro_beats: 7,
         metro_sub: Subdivision::Triplets,
+        metro_pattern: vec![BeatLevel::Accent, BeatLevel::Off, BeatLevel::Beat],
         hihat_cc_max: 90,
         controller_preset: "Behringer X-Touch Mini".into(),
         controller_port: "X-TOUCH".into(),
@@ -132,6 +133,35 @@ fn mute_and_solo_decide_what_is_heard() {
     assert_eq!(c.effective_gain(&solo, Lane::Ride), 1.0);
     // ...and a solo wins over a mute.
     assert_eq!(c.effective_gain(&solo, Lane::Snare), 1.0);
+}
+
+#[test]
+fn the_beat_pattern_reads_letters_stops_at_the_first_wrong_one_and_defaults_when_empty() {
+    use BeatLevel::*;
+    assert_eq!(Config::from_text("metro_pattern = AB-b\n").metro_pattern, [Accent, Beat, Off, Beat]);
+    assert_eq!(Config::from_text("metro_pattern = AXB\n").metro_pattern, [Accent], "nothing after a wrong letter is trusted");
+    assert!(Config::from_text("metro_pattern =\n").metro_pattern.is_empty());
+    assert!(Config::from_text("latency_ms = 5\n").metro_pattern.is_empty(), "an older file has the default pattern");
+    assert_eq!(Config::from_text(&format!("metro_pattern = {}\n", "A".repeat(40))).metro_pattern.len(), 12, "at most the longest bar");
+}
+
+#[test]
+fn the_default_pattern_fills_in_beats_the_pattern_does_not_name_and_is_never_silent() {
+    use BeatLevel::*;
+    assert_eq!(bar_levels(&[], 4), [Accent, Beat, Beat, Beat]);
+    assert_eq!(bar_levels(&[Beat, Off], 3), [Beat, Off, Beat], "a longer bar uses normal beats for the rest");
+    assert_eq!(bar_levels(&[Accent, Off, Beat, Off], 2), [Accent, Off], "a shorter bar uses its beginning");
+    assert_eq!(bar_levels(&[Off, Off], 2), [Beat, Off], "a bar with no sound at all plays its first beat");
+}
+
+#[test]
+fn a_click_on_a_beat_moves_it_on_but_never_makes_the_bar_silent() {
+    use BeatLevel::*;
+    assert_eq!(cycle_beat(&[], 4, 0), [Beat, Beat, Beat, Beat]);
+    assert_eq!(cycle_beat(&[Beat, Beat], 2, 1), [Beat, Off]);
+    assert_eq!(cycle_beat(&[Beat, Off], 2, 0), [Accent, Off], "the last sounding beat skips silent");
+    assert_eq!(cycle_beat(&[Beat, Off], 2, 1), [Beat, Accent]);
+    assert_eq!(cycle_beat(&[], 3, 9), [Accent, Beat, Beat], "a beat outside the bar changes nothing");
 }
 
 #[test]

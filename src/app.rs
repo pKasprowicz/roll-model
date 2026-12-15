@@ -571,7 +571,7 @@ impl DrumApp {
         self.show_sound_errors();
     }
 
-    /// R records, L listens, M starts the metronome, K switches the click, Esc stops.
+    /// R records, L listens, M starts the metronome, T taps the tempo, K switches the click, Esc stops.
     fn shortcut_keys(&mut self, ctx: &egui::Context) {
         // The keys are the same commands as the buttons of a controller, through the same function:
         // the same rules, the same lock, the same messages.
@@ -582,6 +582,7 @@ impl DrumApp {
             (egui::Key::R, Action::Record),
             (egui::Key::L, Action::Listen),
             (egui::Key::M, Action::Metronome),
+            (egui::Key::T, Action::TapTempo),
         ] {
             if pressed(key) {
                 self.press(action);

@@ -84,6 +84,8 @@ pub struct Config {
     pub metro_bpm: f32,
     pub metro_beats: u32,
     pub metro_sub: Subdivision,
+    /// How loud each beat of the bar is; a beat past its end is the default (the first an accent, the rest normal).
+    pub metro_pattern: Vec<BeatLevel>,
     /// The free metronome gets faster by `metro_ramp_bpm` (0 = off) every `metro_ramp_bars` bars.
     pub metro_ramp_bpm: u32,
     pub metro_ramp_bars: usize,
@@ -182,6 +184,7 @@ impl Default for Config {
             metro_bpm: 100.0,
             metro_beats: 4,
             metro_sub: Subdivision::None,
+            metro_pattern: Vec::new(),
             metro_ramp_bpm: 0,
             metro_ramp_bars: 4,
             controller_preset: DEFAULT_CONTROLLER.to_string(),
@@ -418,6 +421,78 @@ impl Subdivision {
     }
 }
 
+/// How loud one beat of the free metronome is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BeatLevel {
+    Accent,
+    Beat,
+    /// No click on this beat (its subdivisions still sound).
+    Off,
+}
+
+impl BeatLevel {
+    /// The next one in the order the beat circles cycle through: accent, normal, off.
+    pub fn next(self) -> BeatLevel {
+        match self {
+            BeatLevel::Accent => BeatLevel::Beat,
+            BeatLevel::Beat => BeatLevel::Off,
+            BeatLevel::Off => BeatLevel::Accent,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            BeatLevel::Accent => "accent",
+            BeatLevel::Beat => "normal",
+            BeatLevel::Off => "silent",
+        }
+    }
+
+    fn letter(self) -> char {
+        match self {
+            BeatLevel::Accent => 'A',
+            BeatLevel::Beat => 'B',
+            BeatLevel::Off => '-',
+        }
+    }
+
+    fn from_letter(c: char) -> Option<BeatLevel> {
+        match c.to_ascii_uppercase() {
+            'A' => Some(BeatLevel::Accent),
+            'B' => Some(BeatLevel::Beat),
+            '-' => Some(BeatLevel::Off),
+            _ => None,
+        }
+    }
+}
+
+/// The levels of the `beats` beats of a bar: the pattern where it has a beat, the default (the first
+/// an accent, the others normal) where it does not. At least one beat is audible: a bar of silent
+/// beats plays its first one normally, so the metronome never runs without a sound.
+pub fn bar_levels(pattern: &[BeatLevel], beats: u32) -> Vec<BeatLevel> {
+    let mut levels: Vec<BeatLevel> = (0..beats.max(1) as usize)
+        .map(|b| pattern.get(b).copied().unwrap_or(if b == 0 { BeatLevel::Accent } else { BeatLevel::Beat }))
+        .collect();
+    if levels.iter().all(|l| *l == BeatLevel::Off) {
+        levels[0] = BeatLevel::Beat;
+    }
+    levels
+}
+
+/// The pattern after a click on beat `beat` of a bar of `beats` beats: that beat moves on to its next
+/// level, skipping silent when it would leave the bar without a sound.
+pub fn cycle_beat(pattern: &[BeatLevel], beats: u32, beat: usize) -> Vec<BeatLevel> {
+    let mut levels = bar_levels(pattern, beats);
+    let Some(current) = levels.get(beat).copied() else { return levels };
+    let others_sound = levels.iter().enumerate().any(|(i, l)| i != beat && *l != BeatLevel::Off);
+    let mut next = current.next();
+    if next == BeatLevel::Off && !others_sound {
+        next = next.next();
+    }
+    levels[beat] = next;
+    levels
+}
+
 /// How many times a run goes through the selected measures before it stops by itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Passes {
@@ -554,6 +629,19 @@ impl Setting<ClockStart> for ClockStartName {
     }
 }
 
+/// The beat pattern as letters: `A` accent, `B` normal, `-` silent; empty is the default pattern.
+struct PatternText;
+
+impl Setting<Vec<BeatLevel>> for PatternText {
+    fn read(&self, slot: &mut Vec<BeatLevel>, text: &str) {
+        let levels: Vec<BeatLevel> = text.trim().chars().take(12).map_while(BeatLevel::from_letter).collect();
+        *slot = levels;
+    }
+    fn write(&self, value: &Vec<BeatLevel>) -> String {
+        value.iter().map(|l| l.letter()).collect()
+    }
+}
+
 /// A subdivision by name.
 struct SubdivisionName;
 
@@ -645,6 +733,7 @@ const KEYS: &[Key] = &[
     key!("metro_bpm", c.metro_bpm, within(limits::METRO_BPM)),
     key!("metro_beats", c.metro_beats, number(1, 12)),
     key!("metro_sub", c.metro_sub, SubdivisionName),
+    key!("metro_pattern", c.metro_pattern, PatternText),
     key!("metro_ramp_bpm", c.metro_ramp_bpm, within(limits::METRO_RAMP_BPM)),
     key!("metro_ramp_bars", c.metro_ramp_bars, within(limits::METRO_RAMP_BARS)),
     key!("controller_preset", c.controller_preset, Text),

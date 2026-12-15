@@ -15,7 +15,7 @@ impl<K> Default for Debounce<K> {
     }
 }
 
-impl<K: PartialEq + Copy> Debounce<K> {
+impl<K: PartialEq + Clone> Debounce<K> {
     /// Called every frame with the value the change is to, or `None` when there is none. `true`
     /// once the same value has been asked for during `delay`; the wait is over then, and begins again
     /// with the next change.
@@ -24,9 +24,9 @@ impl<K: PartialEq + Copy> Debounce<K> {
             self.pending = None;
             return false;
         };
-        match self.pending {
-            Some((pending, since)) if pending == key => {
-                let settled = now.saturating_duration_since(since) >= delay;
+        match &self.pending {
+            Some((pending, since)) if *pending == key => {
+                let settled = now.saturating_duration_since(*since) >= delay;
                 if settled {
                     self.pending = None;
                 }

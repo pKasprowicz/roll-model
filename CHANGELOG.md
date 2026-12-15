@@ -6,6 +6,9 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 
 ## [Unreleased]
 
+### Added
+- **Accent patterns and a tap tempo for the free metronome** (FEAT-2): on the Metronome tab, click a beat circle to make that beat an accent, a normal beat or silent (a small dot: no click on that beat, its subdivisions still sound; a bar can never be all silent). The pattern is saved with the settings (`metro_pattern`). A **Tap tempo (T)** button and the `T` key set the tempo from your taps (a controller's tap button did this already); on the Score and Rudiments tabs `T` sets the practice tempo.
+
 ## [0.10.7] - 2026-12-14
 
 A recording can now be **N passes**, and the title bar says which build you are running. The owner's manual checks are now a step-by-step page (`docs/owner-checks.html`) that writes a results file for the repository.

@@ -108,7 +108,7 @@ Next to the tempo on the Score tab there are three switches that work **while it
 
 ## Metronome
 
-The **Metronome** tab is a click track that needs no score: tempo, beats per bar, subdivision (eighths, triplets, sixteenths) and volume, with one light per beat. `M` starts and stops it. The first beat of each bar is accented and subdivisions are softer. Changes while it runs take effect after a moment. It plays through the click output chosen on **Settings → Sound** (the sound card and/or MIDI).
+The **Metronome** tab is a click track that needs no score: tempo, beats per bar, subdivision (eighths, triplets, sixteenths) and volume, with one light per beat. `M` starts and stops it, and **Tap tempo** (`T`) sets the tempo from your taps. Click a beat's circle to make it an accent, a normal beat or silent; the first beat starts as the accent, and subdivisions are softer. Changes while it runs take effect after a moment. It plays through the click output chosen on **Settings → Sound** (the sound card and/or MIDI).
 
 ## Controller (Mackie Control, X-Touch)
 

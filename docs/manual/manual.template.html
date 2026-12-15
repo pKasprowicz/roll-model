@@ -361,7 +361,8 @@ cargo build --release --no-default-features          # without the sound card (d
 <ul>
 <li><em>tempo</em> 20&ndash;300 BPM, <em>beats per bar</em> 1&ndash;12, and the <em>subdivision</em>: none, eighths, triplets or sixteenths; <em>volume</em>.</li>
 <li><em>faster by</em> (off by default) and <em>every</em>: a tempo ramp, +1 to +20 BPM every 1 to 32 bars, up to three times the starting tempo. It runs from the next start, and the beat lights and the rolling staff follow it.</li>
-<li>The first beat of each bar is accented and subdivisions are softer. One circle per beat lights up as it sounds (the first in red).</li>
+<li>One circle per beat lights up as it sounds. <strong>Click a circle to change that beat</strong>: <em>accent</em> (a thick red ring, the louder, higher click), <em>normal</em>, or <em>silent</em> (a small dot: no click on that beat, for practising a bar with gaps; its subdivisions still sound). The first beat starts as an accent and the others as normal beats; a bar can never be all silent. The pattern is kept with the settings, and a longer or shorter bar keeps the beats it has. Subdivisions are softer.</li>
+<li><em>Tap tempo</em> (or <kbd>T</kbd>): tap in time and from the second tap the tempo follows your taps; a pause of more than two seconds starts again.</li>
 <li>Changes while it runs take effect after a moment.</li>
 </ul>
 <p>The metronome plays through the click output chosen on <em>Settings &rarr; Sound</em> (the sound card and/or MIDI) and uses the click volume.</p>
@@ -655,6 +656,7 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <tr><td><kbd>L</kbd></td><td>Listen / stop listening</td></tr>
 <tr><td><kbd>K</kbd></td><td>Click on or off</td></tr>
 <tr><td><kbd>M</kbd></td><td>Metronome start or stop</td></tr>
+<tr><td><kbd>T</kbd></td><td>Tap tempo (the metronome's tempo on the Metronome tab, the practice tempo elsewhere)</td></tr>
 <tr><td><kbd>Esc</kbd></td><td>Stop recording, listening and the metronome</td></tr>
 <tr><td><kbd>Z X G C V B A S D F Q W E</kbd></td><td>Pads, when <em>Computer keyboard plays pads</em> is on</td></tr>
 </tbody></table>
@@ -690,7 +692,7 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <tr><td><code>keep_awake</code></td><td>Keep the screen awake while the program is open (Windows)</td></tr>
 <tr><td><code>recent</code> (repeated)</td><td>Recent scores, newest first</td></tr>
 <tr><td><code>layout</code> (repeated)</td><td>Row layout of a score: bars per row, the bar that starts a row, and the file</td></tr>
-<tr><td><code>metro_bpm</code>, <code>metro_beats</code>, <code>metro_sub</code>, <code>metro_ramp_bpm</code>, <code>metro_ramp_bars</code></td><td>Metronome tab</td></tr>
+<tr><td><code>metro_bpm</code>, <code>metro_beats</code>, <code>metro_sub</code>, <code>metro_pattern</code>, <code>metro_ramp_bpm</code>, <code>metro_ramp_bars</code></td><td>Metronome tab</td></tr>
 <tr><td><code>ramp_percent</code>, <code>ramp_passes</code></td><td>Tempo ramp of Listen</td></tr>
 <tr><td><code>controller_preset</code>, <code>controller_port</code></td><td>Control surface</td></tr>
 <tr><td><code>rudiment</code>, <code>rudiment_repeats</code>, <code>rudiment_nard_only</code>, <code>rudiment_ladder</code></td><td>Rudiments tab</td></tr>
