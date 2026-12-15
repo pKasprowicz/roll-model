@@ -3,7 +3,8 @@ name: Release
 on:
   push:
     branches: [main]
-    # `vX.Y.Z` is a release. `preview` is moved onto a commit of develop (git tag -f preview;
+    # `vX.Y.Z` is a release and `vX.Y.Z-rc.N` a release candidate (published as a pre-release, never
+    # as the latest release; tools/release.py). `preview` is moved onto a commit of develop (git tag -f preview;
     # git push -f origin preview) to build a preview release from it.
     tags: ["v*.*.*", "preview"]
 
@@ -170,6 +171,8 @@ jobs:
           files: dist/*
           body_path: release-notes.md
           generate_release_notes: true
+          # A candidate (`-rc.N`) is a pre-release: GitHub never makes it the latest release.
+          prerelease: ${{ contains(github.ref_name, '-rc.') }}
       # The same release is updated each time: its files are replaced and it
       # points at the newest preview commit.
       - name: Short commit id

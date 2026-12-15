@@ -39,6 +39,14 @@ mod tests {
     }
 
     #[test]
+    fn a_release_candidate_is_a_release_tag_of_its_own_version() {
+        assert!(has_release_tag("v0.11.0-rc.1\nv0.10.7\n", "0.11.0-rc.1"));
+        assert!(!has_release_tag("v0.11.0-rc.1\n", "0.11.0"), "the final version is not the candidate");
+        assert_eq!(label("0.11.0-rc.1", true, Some("3ac9c7e"), false), "0.11.0-rc.1");
+        assert_eq!(label("0.11.0-rc.1", false, Some("3ac9c7e"), false), "0.11.0-rc.1+3ac9c7e");
+    }
+
+    #[test]
     fn without_git_it_is_the_version() {
         assert_eq!(label("0.10.6", false, None, false), "0.10.6");
     }

@@ -44,6 +44,12 @@ def anchor(heading: str) -> str:
 def notes(tag: str, changelog: str) -> str:
     version = tag.lstrip("v")
     heading, body = section(changelog, version)
+    if heading is None and "-rc." in version:
+        return (
+            f"**Release candidate {version}**: a build of the develop branch to try before the final release. "
+            f"It may be unfinished and is not announced; use the latest vX.Y.Z release for everyday use.\n\n"
+            f"[What it contains]({REPO}/blob/{tag}/CHANGELOG.md#unreleased)\n"
+        )
     if heading is None:
         return ""
     link = f"[What changed in {version}]({REPO}/blob/{tag}/CHANGELOG.md#{anchor(heading)})"

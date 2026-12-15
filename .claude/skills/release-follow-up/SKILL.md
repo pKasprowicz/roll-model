@@ -5,6 +5,8 @@ description: Bring everything in step after a Roll Model release is out - diary 
 
 # After a release
 
+For a **release candidate** (`-rc.N`) run `python3 tools/release.py after --candidate` instead and do only what it lists: a candidate has no diary entry, no roadmap change and closes no issue.
+
 Run these in order. Nothing here releases, tags or pushes: the owner says "Push" for that.
 
 1. **The release is really out.** `gh run list --limit 6`: the Release (tag), Release (main), Pages and CI runs are `success`. If not, stop and say so.

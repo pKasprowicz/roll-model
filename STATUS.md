@@ -31,7 +31,7 @@ A Rust desktop program (eframe/egui 0.29) that loads a MusicXML or MIDI drum sco
 ## How to work
 
 - `cargo fmt`, `cargo clippy --all-targets -- -D warnings` and `cargo test --release --locked` are what CI runs on every push to `develop` (the site build too: the manual and the developer guide read the source for their excerpts, so a renamed item shows up as a failed build there).
-- One commit per change, with the tests green. User-visible changes go under `[Unreleased]` in `CHANGELOG.md`. The release steps and the working rules are in `CLAUDE.md`; `python3 tools/release.py check` verifies the versions and the changelog, and `release.py after` lists what follows a release.
+- One commit per change, with the tests green. User-visible changes go under `[Unreleased]` in `CHANGELOG.md`. The release steps (and release candidates, `vX.Y.Z-rc.N`) and the working rules are in `CLAUDE.md`; `python3 tools/release.py check` verifies the versions and the changelog, and `release.py after` lists what follows a release.
 - `UPDATE_SNAPSHOTS=1 cargo test -p roll-model-core --test musicxml_import` rewrites the import snapshots; `docs/manual/rudiments.json` is rewritten by `cargo run -p roll-model-core --example dump_rudiments` (a test says when it is stale).
 - `examples/basic_rock_beat.musicxml` is the sample every test leans on; if you edit it, update `parses_sample` and the snapshots.
 
