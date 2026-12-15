@@ -1,0 +1,10 @@
+# One line ending in the repository and on every checkout: LF. Without this a Windows checkout
+# (core.autocrlf=true) has CRLF files while CI has LF ones, and text that spans lines does not
+# match in tools, tests that compare generated files fail on one system only.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.wav binary
+*.png binary
+*.jpg binary
+*.ttf binary
+*.otf binary
