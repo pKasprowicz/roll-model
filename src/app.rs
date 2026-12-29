@@ -491,56 +491,94 @@ impl DrumApp {
 
     // ---------------------------------------------------------------- views
 
+    /// The main menu: large buttons, side by side with no dead space between them, so that they can be
+    /// hit from the drum stool. In a narrow window they wrap into a second row.
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            if ui.button("📂 Open score…").clicked() {
-                self.open_dialog();
+        // The tab is chosen here and changed after the buttons: `show_tab` also puts its practice in place.
+        let mut tab = self.view.tab;
+        let wide = ui.available_width() >= WIDE_MENU;
+        let row = |ui: &mut egui::Ui, app: &mut DrumApp, tab: &mut Tab| {
+            let style = ui.style_mut();
+            style.spacing.button_padding = egui::vec2(14.0, 8.0);
+            style.spacing.item_spacing = egui::vec2(2.0, 2.0);
+            if ui.add(menu_button("📂 Open score…")).clicked() {
+                app.open_dialog();
             }
-            if let Some(p) = self.main_path() {
-                if ui.button("⟳ Reload").on_hover_text("Reload the file (e.g. after editing it)").clicked() {
-                    self.open_file(&p);
+            if let Some(p) = app.main_path() {
+                if ui.add(menu_button("⟳ Reload")).on_hover_text("Reload the file (e.g. after editing it)").clicked() {
+                    app.open_file(&p);
                 }
             }
-            ui.separator();
-            // The tab is chosen here and changed after the buttons: `show_tab` also puts its practice in place.
-            let mut tab = self.view.tab;
-            ui.selectable_value(&mut tab, Tab::Home, "🏠 Home");
-            ui.add_enabled_ui(self.has_main_score(), |ui| {
-                ui.selectable_value(&mut tab, Tab::Score, "🎼 Score");
+            ui.add_space(12.0);
+            for (t, name) in TAB_BUTTONS {
+                let enabled = t != Tab::Score || app.has_main_score();
+                if ui.add_enabled(enabled, menu_button(name).selected(*tab == t)).clicked() {
+                    *tab = t;
+                }
+            }
+            ui.add_space(12.0);
+        };
+        ui.add_space(4.0);
+        if wide {
+            ui.horizontal(|ui| {
+                row(ui, self, &mut tab);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.indicators(ui));
             });
-            ui.selectable_value(&mut tab, Tab::Rudiments, "🔁 Rudiments");
-            ui.selectable_value(&mut tab, Tab::Metronome, "⏱ Metronome");
-            ui.selectable_value(&mut tab, Tab::Results, "📊 Results");
-            ui.selectable_value(&mut tab, Tab::Settings, "⚙ Settings");
-            if tab != self.view.tab {
-                self.show_tab(tab);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                match self.midi.connected_port() {
-                    Some(port) => ui.label(RichText::new(format!("⏺ {port}")).color(theme::GREEN)),
-                    None => ui.label(RichText::new("⏺ no MIDI input").color(theme::RED)),
-                };
-                if let Some(controls::ControllerLabel { text, connected }) =
-                    self.controller.label(controls::PresetChoice::of(&self.cfg.controller_preset))
-                {
-                    let indicator = egui::Label::new(RichText::new(text).color(if connected { theme::GREEN } else { theme::RED }))
-                        .sense(egui::Sense::click());
-                    let response = ui
-                        .add(indicator)
-                        .on_hover_cursor(egui::CursorIcon::PointingHand)
-                        .on_hover_text("Click to see what the controller's controls do");
-                    if response.clicked() {
-                        self.toggle_controller_help();
-                    }
-                }
-                if let Some((ev, lane)) = self.midi.latest() {
-                    if ev.at.elapsed() < Duration::from_millis(1500) {
-                        ui.label(format!("{} · note {} · vel {}", lane.map(|l| l.label()).unwrap_or("unmapped"), ev.note, ev.velocity));
-                    }
-                }
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                row(ui, self, &mut tab);
+                self.indicators(ui);
             });
-        });
+        }
+        ui.add_space(4.0);
+        if tab != self.view.tab {
+            self.show_tab(tab);
+        }
     }
+
+    /// The MIDI input, the controller and the last hit, shown beside the menu.
+    fn indicators(&mut self, ui: &mut egui::Ui) {
+        match self.midi.connected_port() {
+            Some(port) => ui.label(RichText::new(format!("⏺ {port}")).color(theme::GREEN)),
+            None => ui.label(RichText::new("⏺ no MIDI input").color(theme::RED)),
+        };
+        if let Some(controls::ControllerLabel { text, connected }) =
+            self.controller.label(controls::PresetChoice::of(&self.cfg.controller_preset))
+        {
+            let indicator =
+                egui::Label::new(RichText::new(text).color(if connected { theme::GREEN } else { theme::RED })).sense(egui::Sense::click());
+            let response = ui
+                .add(indicator)
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Click to see what the controller's controls do");
+            if response.clicked() {
+                self.toggle_controller_help();
+            }
+        }
+        if let Some((ev, lane)) = self.midi.latest() {
+            if ev.at.elapsed() < Duration::from_millis(1500) {
+                ui.label(format!("{} · note {} · vel {}", lane.map(|l| l.label()).unwrap_or("unmapped"), ev.note, ev.velocity));
+            }
+        }
+    }
+}
+
+/// The height of a button of the main menu, and the width from which the menu and the indicators
+/// share one row.
+const MENU_HEIGHT: f32 = 44.0;
+const WIDE_MENU: f32 = 1150.0;
+
+const TAB_BUTTONS: [(Tab, &str); 6] = [
+    (Tab::Home, "🏠 Home"),
+    (Tab::Score, "🎼 Score"),
+    (Tab::Rudiments, "🔁 Rudiments"),
+    (Tab::Metronome, "⏱ Metronome"),
+    (Tab::Results, "📊 Results"),
+    (Tab::Settings, "⚙ Settings"),
+];
+
+fn menu_button(text: &str) -> egui::Button<'_> {
+    egui::Button::new(RichText::new(text).size(17.0)).min_size(egui::vec2(96.0, MENU_HEIGHT))
 }
 
 impl eframe::App for DrumApp {
@@ -689,6 +727,26 @@ mod tests {
 
     fn sample() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("basic_rock_beat.musicxml")
+    }
+
+    #[test]
+    fn the_menu_buttons_are_large_and_the_menu_draws_wide_and_narrow() {
+        let mut app = DrumApp::with_config(Config::default());
+        for width in [760.0, 1600.0] {
+            let ctx = egui::Context::default();
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0))),
+                ..Default::default()
+            };
+            let mut height = 0.0;
+            for _ in 0..2 {
+                let _ = ctx.run(input.clone(), |ctx| {
+                    height = egui::TopBottomPanel::top("top").show(ctx, |ui| app.top_bar(ui)).response.rect.height();
+                });
+            }
+            assert!(height >= MENU_HEIGHT, "{width}: {height}");
+            assert!(app.view.tab == Tab::Home, "drawing it changes nothing");
+        }
     }
 
     #[test]
