@@ -98,6 +98,8 @@ The **Rudiments** tab (between Score and Metronome) teaches the **PAS internatio
 - Both outputs can be on at the same time. The click follows the Metronome settings.
 - The playhead follows the clock, not the sound: a sound card with a large buffer plays a few tens of milliseconds after it.
 
+Right-click a measure for a menu that starts or stops the selected measures there, picks just that one, or the whole score.
+
 The Score and Rudiments tabs each keep their own click switch and volume, count-in, passes, tempo ramp, zoom, row layout, notes and follow, so tuning one does not change the other; the metronome has its own volume.
 
 Next to the tempo on the Score tab there are three switches that work **while it plays**:

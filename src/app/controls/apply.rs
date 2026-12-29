@@ -380,7 +380,7 @@ impl DrumApp {
         }
     }
 
-    pub(super) fn status_range(&mut self) {
+    pub(in crate::app) fn status_range(&mut self) {
         if let Some(score) = self.practice.score.as_ref() {
             let number = |i: usize| score.measures().get(i).map(|m| m.number.clone()).unwrap_or_default();
             self.view.status = format!("Measures {}–{}", number(self.practice.range_from), number(self.practice.range_to));

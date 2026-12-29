@@ -89,6 +89,10 @@ pub struct ViewOutput {
     /// A fixed number of bars per row was asked for but does not fit the
     /// width: this many are shown per row instead.
     pub fit_bars: Option<usize>,
+    /// The canvas, for a context menu; `None` for a score with no measures.
+    pub response: Option<egui::Response>,
+    /// The measure under the pointer at a right click.
+    pub menu_measure: Option<usize>,
 }
 
 /// How the bars are split into rows.
@@ -698,7 +702,7 @@ fn holds_playhead(view: &ScoreView, system: usize, first: usize, end: usize) -> 
 
 pub fn show(ui: &mut Ui, view: &ScoreView, cache: &mut ScoreCache) -> ViewOutput {
     let score = view.score;
-    let mut out = ViewOutput { clicked_measure: None, fit_bars: None };
+    let mut out = ViewOutput { clicked_measure: None, fit_bars: None, response: None, menu_measure: None };
     if score.measures().is_empty() {
         ui.label("The score has no measures.");
         return out;
@@ -747,23 +751,28 @@ pub fn show(ui: &mut Ui, view: &ScoreView, cache: &mut ScoreCache) -> ViewOutput
             continue;
         }
         draw_system(&frame, &rows, (a, b), &mut hover_text);
-        if response.clicked() {
+        if response.clicked() || response.secondary_clicked() {
             if let Some(pp) = response.interact_pointer_pos() {
                 if pp.y >= rows.y0 && pp.y < rows.y0 + SYS_H {
                     let at = (a..b).find(|&mi| {
                         pp.x >= frame.origin.x + lay.measures[mi].x0 && pp.x < frame.origin.x + lay.measures[mi].x0 + lay.measures[mi].w
                     });
                     if let Some(mi) = at {
-                        out.clicked_measure = Some((mi, ui.input(|i| i.modifiers.shift)));
+                        if response.clicked() {
+                            out.clicked_measure = Some((mi, ui.input(|i| i.modifiers.shift)));
+                        } else {
+                            out.menu_measure = Some(mi);
+                        }
                     }
                 }
             }
         }
     }
 
-    if let Some(t) = hover_text {
-        let _ = response.on_hover_text_at_pointer(t);
-    }
+    out.response = Some(match hover_text {
+        Some(t) if !response.context_menu_opened() => response.on_hover_text_at_pointer(t),
+        _ => response,
+    });
     if view.follow {
         if let Some(r) = playhead_rect {
             ui.scroll_to_rect(r, Some(egui::Align::Center));

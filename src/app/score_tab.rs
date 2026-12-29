@@ -15,6 +15,15 @@ use super::session::score_q;
 use super::take::signed_secs;
 use super::{DrumApp, TAKE_LINE_HEIGHT};
 
+/// What to do with the measure that was clicked.
+#[derive(Clone, Copy)]
+enum Pick {
+    Start,
+    End,
+    Only,
+    All,
+}
+
 impl DrumApp {
     pub(super) fn score_tab(&mut self, ui: &mut egui::Ui) {
         let Some(score) = self.practice.score.as_ref() else {
@@ -223,7 +232,7 @@ impl DrumApp {
             legend(ui, theme::AMBER, "ok");
             legend(ui, theme::ORANGE, "wrong pad");
             legend(ui, theme::RED, "missed / extra");
-            widgets::hint(ui, "· click a measure to start there, shift+click to set the end · mouse wheel over a slider fine-tunes it");
+            widgets::hint(ui, "· click a measure to start there, shift+click to set the end, right-click for a menu · mouse wheel over a slider fine-tunes it");
             if let Some(fit) = self.view.fit_bars {
                 let msg = format!("· {} bars per row do not fit at this width: showing {fit}", self.opts().bars_per_row);
                 widgets::note(ui, msg, theme::AMBER);
@@ -261,14 +270,72 @@ impl DrumApp {
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| render::show(ui, &view, &mut self.score_cache)).inner;
         self.view.fit_bars = out.fit_bars;
         if let (Some((mi, shift)), false) = (out.clicked_measure, running) {
-            if shift {
-                self.practice.range_to = mi.max(self.practice.range_from);
-            } else {
-                self.practice.range_from = mi;
-                if self.practice.range_to < mi {
-                    self.practice.range_to = n_measures - 1;
-                }
+            self.pick_measure(mi, if shift { Pick::End } else { Pick::Start }, n_measures);
+        }
+        if out.menu_measure.is_some() {
+            self.view.menu_measure = out.menu_measure;
+        }
+        if let Some(response) = out.response {
+            response.context_menu(|ui| self.range_menu(ui, running, n_measures));
+        }
+    }
+
+    /// The context menu of the score: where the selected measures start and stop.
+    fn range_menu(&mut self, ui: &mut egui::Ui, running: bool, n_measures: usize) {
+        let Some(mi) = self.view.menu_measure.filter(|&m| m < n_measures) else {
+            ui.close_menu();
+            return;
+        };
+        let number = self.practice.score.as_ref().map(|s| s.measures()[mi].number.clone()).unwrap_or_default();
+        widgets::roomy(ui);
+        ui.set_min_width(220.0);
+        ui.label(RichText::new(format!("Measure {number}")).strong());
+        if running {
+            widgets::hint(ui, "Locked while a take is recording.");
+            return;
+        }
+        for (pick, text) in
+            [(Pick::Start, "⏵ Start here"), (Pick::End, "⏹ Stop here"), (Pick::Only, "Only this measure"), (Pick::All, "The whole score")]
+        {
+            if ui.button(text).clicked() {
+                self.pick_measure(mi, pick, n_measures);
+                self.status_range();
+                ui.close_menu();
             }
         }
+    }
+
+    /// Changes the selected measures as a click on measure `mi` (of `n`) asks. A start after the
+    /// end moves the end to the last measure; an end before the start moves the start to the first.
+    fn pick_measure(&mut self, mi: usize, pick: Pick, n: usize) {
+        let (from, to) = (self.practice.range_from, self.practice.range_to);
+        (self.practice.range_from, self.practice.range_to) = match pick {
+            Pick::Start => (mi, if to < mi { n - 1 } else { to }),
+            Pick::End => (if from > mi { 0 } else { from }, mi),
+            Pick::Only => (mi, mi),
+            Pick::All => (0, n - 1),
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+
+    #[test]
+    fn a_start_or_a_stop_chosen_on_a_measure_keeps_the_range_in_order() {
+        let mut app = DrumApp::with_config(Config::default());
+        let mut pick = |from, to, mi, what| {
+            (app.practice.range_from, app.practice.range_to) = (from, to);
+            app.pick_measure(mi, what, 8);
+            (app.practice.range_from, app.practice.range_to)
+        };
+        assert_eq!(pick(0, 7, 3, Pick::Start), (3, 7));
+        assert_eq!(pick(0, 2, 5, Pick::Start), (5, 7), "a start past the end: to the last measure");
+        assert_eq!(pick(0, 7, 3, Pick::End), (0, 3));
+        assert_eq!(pick(4, 7, 2, Pick::End), (0, 2), "a stop before the start: from the first measure");
+        assert_eq!(pick(0, 7, 4, Pick::Only), (4, 4));
+        assert_eq!(pick(4, 4, 1, Pick::All), (0, 7));
     }
 }

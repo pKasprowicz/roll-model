@@ -144,6 +144,8 @@ struct ViewState {
     error: Option<String>,
     /// A fixed bars-per-row that does not fit, as reported by the last drawing of the score.
     fit_bars: Option<usize>,
+    /// The measure the score was last right-clicked on, which its context menu is about.
+    menu_measure: Option<usize>,
 }
 
 pub struct DrumApp {
@@ -249,7 +251,14 @@ impl DrumApp {
             score_cache: Default::default(),
             progress: Default::default(),
             cfg,
-            view: ViewState { tab: Tab::Home, settings_page: SettingsPage::MidiInput, status: String::new(), error: None, fit_bars: None },
+            view: ViewState {
+                tab: Tab::Home,
+                settings_page: SettingsPage::MidiInput,
+                status: String::new(),
+                error: None,
+                fit_bars: None,
+                menu_measure: None,
+            },
             source: Source::Score,
             practice: Practice::new(),
             parked: Practice::new(),
