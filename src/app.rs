@@ -18,6 +18,7 @@ mod score_tab;
 mod session;
 mod settings;
 mod startup;
+mod svg;
 mod take;
 mod trigger;
 

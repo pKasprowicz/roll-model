@@ -19,6 +19,7 @@ pub mod controller_layout;
 pub mod cues;
 pub mod drums;
 pub mod export;
+pub mod html_export;
 pub mod import;
 pub mod notation;
 pub mod practice;

@@ -1,13 +1,17 @@
 //! The Results tab: the takes of the session, the report of the chosen one with its pictures, and the exports.
 
+use std::collections::BTreeSet;
+
 use egui::{Color32, RichText};
 
 use crate::analysis::Grade;
+use crate::html_export::{self, TakePage};
 use crate::render::{self, LayoutOpts, PlayedNote, ScoreView};
 use crate::score::Score;
 use crate::theme;
 
-use super::history::{self, History};
+use super::history::{self, History, PastTake};
+use super::svg;
 use super::take::Take;
 use super::DrumApp;
 
@@ -65,8 +69,8 @@ pub(super) fn histogram(ui: &mut egui::Ui, dts: &[f64], window_ms: f64) {
 
 /// What a click on the Results tab asked for.
 enum TakeOutput {
-    Csv,
-    SaveReport,
+    /// Write these takes to an HTML page.
+    Export(Vec<usize>),
     CopyReport,
 }
 
@@ -78,35 +82,98 @@ struct Viewed<'a> {
     click: bool,
 }
 
-/// The list of the takes of the session, newest first, each with its picture; returns the one clicked.
-fn history_list(ui: &mut egui::Ui, history: &History, shown: Option<usize>, window_ms: f64) -> Option<usize> {
+impl<'a> From<&'a PastTake> for Viewed<'a> {
+    fn from(p: &'a PastTake) -> Viewed<'a> {
+        Viewed { take: &p.take, score: &p.score, count_in_bars: p.count_in_bars, click: p.click }
+    }
+}
+
+/// A box that ticks all of `numbers` or none of them.
+fn tick_all(ui: &mut egui::Ui, checked: &mut BTreeSet<usize>, numbers: &[usize], text: impl Into<egui::WidgetText>) {
+    let mut all = numbers.iter().all(|n| checked.contains(n));
+    if ui.checkbox(&mut all, text).changed() {
+        for n in numbers {
+            if all {
+                checked.insert(*n);
+            } else {
+                checked.remove(n);
+            }
+        }
+    }
+}
+
+/// One take in the list: a box to choose it for the export, its figures and its picture. True when it
+/// was clicked to be looked at.
+fn history_row(ui: &mut egui::Ui, checked: &mut BTreeSet<usize>, past: &PastTake, shown: bool, window_ms: f64) -> bool {
+    let (number, r) = (past.take.number(), past.take.report());
+    let mut pick = false;
+    ui.horizontal(|ui| {
+        tick_all(ui, checked, &[number], "");
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                pick |= ui.selectable_label(shown, format!("Take {number}")).clicked();
+                ui.label(RichText::new(format!("{:.0} {}", r.overall, r.letter())).color(grade_letter_color(r.overall)).strong());
+                ui.label(RichText::new(format!("{} · {:.0} BPM", past.range, past.bpm)).small().weak());
+            });
+            let figures = format!("{:+.0} ± {:.0} ms · {} missed · {} extra", r.mean_dt_ms, r.std_dt_ms, r.missed, r.extra);
+            pick |= history::strip(ui, &history::marks(&past.take, &past.score), window_ms).on_hover_text(figures).clicked();
+        });
+    });
+    pick
+}
+
+/// The list of the takes of the session beside the report: by exercise, the passes of one recording
+/// framed together. Returns the take clicked, and pushes what was asked for.
+fn history_list(
+    ui: &mut egui::Ui,
+    history: &History,
+    checked: &mut BTreeSet<usize>,
+    shown: Option<usize>,
+    window_ms: f64,
+    asked: &mut Option<TakeOutput>,
+) -> Option<usize> {
     let mut clicked = None;
     ui.heading("History");
-    egui::ScrollArea::vertical().id_salt("history").max_height(190.0).auto_shrink([false, true]).show(ui, |ui| {
-        egui::Grid::new("history").num_columns(8).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
-            for h in ["Take", "What", "BPM", "Score", "Accuracy", "Timing", "Extra", "How it went"] {
-                ui.label(RichText::new(h).strong());
-            }
-            ui.end_row();
-            for past in history.takes.iter().rev() {
-                let (number, r) = (past.take.number(), past.take.report());
-                let mut pick = false;
-                pick |= ui.selectable_label(shown == Some(number), format!("Take {number}")).clicked();
-                let what =
-                    if past.range == past.take.label() { past.range.clone() } else { format!("{} · {}", past.take.label(), past.range) };
-                ui.label(what);
-                ui.label(format!("{:.0}", past.bpm));
-                ui.label(RichText::new(format!("{:.0} {}", r.overall, r.letter())).color(grade_letter_color(r.overall)));
-                ui.label(format!("{:.0}%", r.accuracy * 100.0));
-                ui.label(format!("{:+.0} ± {:.0} ms", r.mean_dt_ms, r.std_dt_ms));
-                ui.label(r.extra.to_string());
-                pick |= history::strip(ui, &history::marks(&past.take, &past.score), window_ms).clicked();
-                ui.end_row();
-                if pick {
-                    clicked = Some(number);
+    ui.horizontal(|ui| {
+        let n = checked.len();
+        let text = match n {
+            0 => "📤 Export selected…".to_string(),
+            1 => "📤 Export 1 take…".to_string(),
+            n => format!("📤 Export {n} takes…"),
+        };
+        if ui.add_enabled(n > 0, egui::Button::new(text)).on_hover_text("The ticked takes as one HTML page with pictures").clicked() {
+            *asked = Some(TakeOutput::Export(checked.iter().copied().collect()));
+        }
+        let all: Vec<usize> = history.takes.iter().map(|t| t.take.number()).collect();
+        tick_all(ui, checked, &all, "all");
+    });
+    ui.separator();
+    egui::ScrollArea::vertical().id_salt("history").auto_shrink([false, false]).show(ui, |ui| {
+        for (title, runs) in history::groups(&history.takes) {
+            let numbers: Vec<usize> = runs.iter().flatten().map(|t| t.take.number()).collect();
+            tick_all(ui, checked, &numbers, RichText::new(title).strong());
+            for passes in runs {
+                let mut rows = |ui: &mut egui::Ui, checked: &mut BTreeSet<usize>| {
+                    for past in &passes {
+                        let number = past.take.number();
+                        if history_row(ui, checked, past, shown == Some(number), window_ms) {
+                            clicked = Some(number);
+                        }
+                    }
+                };
+                if passes.len() > 1 {
+                    ui.group(|ui| {
+                        let mean = passes.iter().map(|p| p.take.report().overall).sum::<f64>() / passes.len() as f64;
+                        let numbers: Vec<usize> = passes.iter().map(|t| t.take.number()).collect();
+                        tick_all(ui, checked, &numbers, format!("{} passes · mean {mean:.0}", passes.len()));
+                        rows(ui, checked);
+                    });
+                } else {
+                    rows(ui, checked);
                 }
             }
-        });
+            ui.add_space(8.0);
+        }
     });
     clicked
 }
@@ -116,7 +183,7 @@ impl DrumApp {
         let current = self.practice.take.as_ref().zip(self.practice.score.as_ref());
         let past = self.history.viewed().filter(|_| !self.take_running());
         match past {
-            Some(p) => Some(Viewed { take: &p.take, score: &p.score, count_in_bars: p.count_in_bars, click: p.click }),
+            Some(p) => Some(p.into()),
             None => current.map(|(take, score)| Viewed { take, score, count_in_bars: self.opts().count_in_bars, click: self.opts().click }),
         }
     }
@@ -128,15 +195,18 @@ impl DrumApp {
         let opts = self.opts().clone();
         // The cache is taken out while the take it draws is borrowed, and put back at the end.
         let mut cache = std::mem::take(&mut self.history.cache);
+        let mut checked = std::mem::take(&mut self.history.checked);
+        if !self.history.takes.is_empty() {
+            let shown = self.viewed().map(|v| v.take.number());
+            egui::SidePanel::left("history_side").resizable(true).default_width(300.0).width_range(260.0..=460.0).show_inside(ui, |ui| {
+                chosen = history_list(ui, &self.history, &mut checked, shown, window_ms, &mut asked);
+            });
+        }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             let Some(Viewed { take, score, .. }) = self.viewed() else {
                 ui.label("Record a take on the Score or Rudiments tab to see the analysis here.");
                 return;
             };
-            if !self.history.takes.is_empty() {
-                chosen = history_list(ui, &self.history, Some(take.number()), window_ms);
-                ui.separator();
-            }
             let r = &take.report();
             if r.evaluated == 0 {
                 ui.label("No notes have been graded yet.");
@@ -151,15 +221,12 @@ impl DrumApp {
             });
             // Right under the rating: a click only says what is asked; it is done once the take is no longer borrowed.
             ui.horizontal(|ui| {
-                if ui.button("💾 Export take as CSV…").clicked() {
-                    asked = Some(TakeOutput::Csv);
-                }
                 if ui
-                    .button("📝 Save report…")
-                    .on_hover_text("The statistics of this take, the settings it was made with and every note, as a text file")
+                    .button("📤 Export take…")
+                    .on_hover_text("This take as an HTML page with pictures, its settings and every note; a CSV is inside")
                     .clicked()
                 {
-                    asked = Some(TakeOutput::SaveReport);
+                    asked = Some(TakeOutput::Export(vec![take.number()]));
                 }
                 if ui.button("📋 Copy report").on_hover_text("The same text, to paste somewhere").clicked() {
                     asked = Some(TakeOutput::CopyReport);
@@ -272,12 +339,12 @@ impl DrumApp {
             }
         });
         self.history.cache = cache;
+        self.history.checked = checked;
         if chosen.is_some() {
             self.history.selected = chosen;
         }
         match asked {
-            Some(TakeOutput::Csv) => self.export_csv(),
-            Some(TakeOutput::SaveReport) => self.save_report(),
+            Some(TakeOutput::Export(numbers)) => self.export_takes(&numbers),
             Some(TakeOutput::CopyReport) => {
                 if let Some(text) = self.take_report() {
                     ui.ctx().copy_text(text);
@@ -288,24 +355,14 @@ impl DrumApp {
         }
     }
 
-    pub(super) fn export_csv(&mut self) {
-        let Some(Viewed { take, score, .. }) = self.viewed() else { return };
-        let Some(path) =
-            rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(format!("take_{}.csv", take.number())).save_file()
-        else {
-            return;
-        };
-        let s = crate::export::take_csv(score, take.expected(), take.hits(), take.report());
-        match std::fs::write(&path, s) {
-            Ok(()) => self.view.status = format!("Saved {}", path.display()),
-            Err(e) => self.view.error = Some(format!("Could not save: {e}")),
-        }
-    }
-
     /// The text report of the take on the Results tab: the program, the take, the sound and the grading
     /// settings, then the statistics (`export::take_report_text`).
     pub(super) fn take_report(&self) -> Option<String> {
-        let Viewed { take, score, count_in_bars, click } = self.viewed()?;
+        Some(self.report_of(self.viewed()?))
+    }
+
+    fn report_of(&self, viewed: Viewed<'_>) -> String {
+        let Viewed { take, score, count_in_bars, click } = viewed;
         let c = &self.cfg;
         let line = |k: &str, v: String| (k.to_string(), v);
         let onoff = |on: bool| if on { "on" } else { "off" }.to_string();
@@ -385,17 +442,57 @@ impl DrumApp {
                 ),
             ],
         };
-        Some(crate::export::take_report_text(&facts, score, take.expected(), take.hits(), take.report()))
+        crate::export::take_report_text(&facts, score, take.expected(), take.hits(), take.report())
     }
 
-    pub(super) fn save_report(&mut self) {
-        let Some(text) = self.take_report() else { return };
-        let number = self.viewed().map_or(0, |v| v.take.number());
-        let Some(path) = rfd::FileDialog::new().add_filter("Text", &["txt"]).set_file_name(format!("take_{number}_report.txt")).save_file()
-        else {
+    /// The page of the takes with these numbers: passes of one recording together, in the order they
+    /// were played. A take that still records can be exported too.
+    pub(super) fn takes_page(&self, numbers: &[usize]) -> String {
+        let mut chosen: Vec<(Viewed, usize, f64, String)> = self
+            .history
+            .takes
+            .iter()
+            .filter(|p| numbers.contains(&p.take.number()))
+            .map(|p| (p.into(), p.run, p.bpm, p.range.clone()))
+            .collect();
+        if chosen.is_empty() {
+            chosen.extend(self.viewed().filter(|v| numbers.contains(&v.take.number())).map(|v| {
+                let (bpm, range) = (v.take.bpm(v.score), v.take.range_text(v.score));
+                (v, self.history.runs, bpm, range)
+            }));
+        }
+        let pages: Vec<TakePage> = chosen
+            .into_iter()
+            .map(|(v, run, bpm, what)| {
+                let (take, score) = (v.take, v.score);
+                TakePage {
+                    number: take.number(),
+                    title: take.label().to_string(),
+                    what,
+                    bpm,
+                    run,
+                    report: take.report(),
+                    marks: history::marks(take, score),
+                    bars: take.bar_starts(score),
+                    window_ms: self.cfg.tol.window_ms,
+                    score_svg: svg::score_svg(score, take, self.opts().break_at_pause),
+                    csv: crate::export::take_csv(score, take.expected(), take.hits(), take.report()),
+                    text: self.report_of(v),
+                }
+            })
+            .collect();
+        html_export::takes_html(crate::version::VERSION, &crate::log::timestamp(), &pages)
+    }
+
+    pub(super) fn export_takes(&mut self, numbers: &[usize]) {
+        let name = match numbers {
+            [one] => format!("take_{one}.html"),
+            _ => format!("takes_{}.html", numbers.len()),
+        };
+        let Some(path) = rfd::FileDialog::new().add_filter("HTML page", &["html"]).set_file_name(name).save_file() else {
             return;
         };
-        match std::fs::write(&path, text) {
+        match std::fs::write(&path, self.takes_page(numbers)) {
             Ok(()) => self.view.status = format!("Saved {}", path.display()),
             Err(e) => self.view.error = Some(format!("Could not save: {e}")),
         }
@@ -448,7 +545,31 @@ mod tests {
                 egui::CentralPanel::default().show(ctx, |ui| app.results_tab(ui));
             });
         }
+        app.history.checked.extend([1, 2]);
+        let page = app.takes_page(&[1, 2]);
+        assert!(page.contains("id=\"take1\"") && page.contains("id=\"take2\""));
+        assert!(page.contains("<polygon") && page.contains("<line ") && page.contains(">Score</text>"), "the score is drawn in it");
+
         app.history.discard(1);
         assert_eq!(app.viewed().unwrap().take.number(), 2);
+        assert_eq!(app.history.checked.iter().collect::<Vec<_>>(), [&2]);
+    }
+
+    #[test]
+    fn the_passes_of_one_recording_stand_together_under_their_exercise() {
+        let mut app = DrumApp::with_config(Config::default());
+        (app.cfg.score.click_volume, app.cfg.score.count_in_bars) = (0.0, 0);
+        app.cfg.click_audio = false;
+        app.open_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("basic_rock_beat.musicxml"));
+        record(&mut app, 0);
+        record(&mut app, 0);
+        // Two passes of one recording share its run.
+        let run = app.history.takes[1].run;
+        record(&mut app, 0);
+        app.history.takes[2].run = run;
+        let groups = history::groups(&app.history.takes);
+        assert_eq!(groups.len(), 1);
+        let runs: Vec<Vec<usize>> = groups[0].1.iter().map(|p| p.iter().map(|t| t.take.number()).collect()).collect();
+        assert_eq!(runs, [vec![2, 3], vec![1]], "the recording played last first, its passes in order");
     }
 }

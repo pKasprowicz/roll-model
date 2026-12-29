@@ -71,7 +71,7 @@ Run the unit tests (XML parser, MusicXML import, repeats, tempo maps, scoring): 
 3. Press **⏵ Listen** (or `L`) to hear the selected measures at the chosen tempo, with a moving playhead and the current bar and beat next to the button. Press it again, or `Esc`, to stop. See "Listening to the score" below.
 4. Press **⏺ Record** (or `R`). After a count-in (0–2 bars, with click) play along. The take stops by itself at the end of the range, or press `Esc`. The click can be switched off and on while you play (`K`).
 5. Notes are coloured as you play: green = perfect, light green = good, amber = OK, orange = right time but wrong pad/zone (e.g. open instead of closed hi-hat), red = missed (score) or extra (your staff). Velocity is shown as bars under your staff; hover a hit for its exact offset.
-6. The **Results** tab has the full report, feedback, timing histogram, per-instrument table, session history and CSV export.
+6. The **Results** tab has the full report, feedback, timing histogram, per-instrument table, session history and HTML export.
 
 **Start a recording with the sticks in your hands.** On **Settings → MIDI input → Start trigger** switch on *Start recording with the two hits* and choose a first and a second instrument (or press *Learn* and hit the pad). On the Score and Rudiments tabs, hitting the first and then the second within half a second, with nothing played in between, starts a take just as `R` does, with its count-in. The trigger hits are not part of the take, it is off while a take records, and it is off by default (a crash followed by a tom is the suggested pair).
 
@@ -91,7 +91,9 @@ The **Rudiments** tab (between Score and Metronome) teaches the **PAS internatio
 
 ## Results and history
 
-The **Results** tab lists the takes of the session (the last 50, of the Score and Rudiments tabs alike), newest first, each with a small picture of how it went. Click a take to see its report, a chart of every note along the time of the take (one row per instrument; a dot is a hit, above the line early and below it late, a cross a missed note, a diamond an extra hit) and the score coloured as it was played. The history is not saved when the program is closed.
+The **Results** tab lists the takes of the session (the last 50, of the Score and Rudiments tabs alike) at the side: by exercise, the newest first, the passes of one recording framed together, each take with a small picture of how it went. Click a take to see its report, a chart of every note along the time of the take (one row per instrument; a dot is a hit, above the line early and below it late, a cross a missed note, a diamond an extra hit) and the score coloured as it was played. The history is not saved when the program is closed.
+
+**Export** writes one HTML page that opens in any browser without a network: tick takes (one, a whole recording, an exercise or all), or use **Export take** for the one shown. For each it has the score as played, the charts and the figures, and under *Settings and every note* the text report and a CSV.
 
 ## Listening to the score
 

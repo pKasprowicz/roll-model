@@ -1,12 +1,15 @@
 //! The takes of this session, kept whole so that any of them can be looked at again, and the
 //! pictures of how one went: every note and extra hit along the time of the take.
 
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use egui::{pos2, vec2, Align2, Color32, FontId, Rect, Sense, Stroke};
+use egui::{pos2, vec2, Align2, FontId, Rect, Sense, Stroke};
 
 use crate::analysis::Grade;
 use crate::drums::Lane;
+use crate::html_export::span;
+pub(super) use crate::html_export::Mark;
 use crate::render::{grade_color, HitStatus, ScoreCache};
 use crate::score::Score;
 use crate::theme;
@@ -27,6 +30,8 @@ pub(super) struct PastTake {
     pub(super) bpm: f64,
     pub(super) count_in_bars: u32,
     pub(super) click: bool,
+    /// Takes with the same number were recorded one after the other, as passes of one recording.
+    pub(super) run: usize,
 }
 
 #[derive(Default)]
@@ -36,6 +41,10 @@ pub(super) struct History {
     pub(super) selected: Option<usize>,
     /// How many takes were started: their numbers.
     pub(super) started: usize,
+    /// How many recordings were started: the `run` of their takes.
+    pub(super) runs: usize,
+    /// The takes ticked on the Results tab, to be exported together.
+    pub(super) checked: BTreeSet<usize>,
     /// What the Results tab derived from the score of the take it draws.
     pub(super) cache: ScoreCache,
 }
@@ -44,7 +53,8 @@ impl History {
     pub(super) fn push(&mut self, take: PastTake) {
         self.takes.push(take);
         if self.takes.len() > MAX_TAKES {
-            self.takes.remove(0);
+            let gone = self.takes.remove(0);
+            self.checked.remove(&gone.take.number());
         }
         self.selected = None;
     }
@@ -59,6 +69,7 @@ impl History {
 
     pub(super) fn discard(&mut self, number: usize) {
         self.takes.retain(|t| t.take.number() != number);
+        self.checked.remove(&number);
         self.selected = None;
     }
 
@@ -68,22 +79,26 @@ impl History {
     }
 }
 
-/// One note of the score (hit or missed) or one extra hit, at its time in the take.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct Mark {
-    /// Seconds from the first beat.
-    pub(super) t: f64,
-    pub(super) lane: Lane,
-    /// `None`: an extra hit, which belongs to no note.
-    pub(super) grade: Option<Grade>,
-    /// Late is positive; `None` for a missed note and an extra hit.
-    pub(super) dt_ms: Option<f64>,
-}
+/// The passes of one recording, in the order they were played.
+pub(super) type Passes<'a> = Vec<&'a PastTake>;
 
-impl Mark {
-    fn colour(self) -> Color32 {
-        self.grade.map_or(theme::RED, grade_color)
+/// The takes by exercise (the score or rudiment), and within it by recording; the exercise and the
+/// recording played last come first.
+pub(super) fn groups(takes: &[PastTake]) -> Vec<(&str, Vec<Passes<'_>>)> {
+    let mut groups: Vec<(&str, Vec<Passes>)> = Vec::new();
+    for past in takes.iter().rev() {
+        let title = past.take.label();
+        let i = groups.iter().position(|(t, _)| *t == title).unwrap_or_else(|| {
+            groups.push((title, Vec::new()));
+            groups.len() - 1
+        });
+        let runs = &mut groups[i].1;
+        match runs.last_mut().filter(|passes| passes[0].run == past.run) {
+            Some(passes) => passes.insert(0, past),
+            None => runs.push(vec![past]),
+        }
     }
+    groups
 }
 
 /// What happened in a take, in order of time. Notes not yet due are left out.
@@ -115,7 +130,7 @@ fn y_of(mark: Mark, mid: f32, height: f32, window_ms: f64) -> f32 {
 
 /// Draws one mark: a dot for a hit note, a cross for a missed one, a diamond outline for an extra hit.
 fn draw_mark(painter: &egui::Painter, at: egui::Pos2, mark: Mark, r: f32) {
-    let colour = mark.colour();
+    let colour = mark.grade.map_or(theme::RED, grade_color);
     match mark.grade {
         Some(Grade::Missed) => {
             let s = Stroke::new(1.5_f32, colour);
@@ -130,13 +145,6 @@ fn draw_mark(painter: &egui::Painter, at: egui::Pos2, mark: Mark, r: f32) {
             painter.add(egui::Shape::closed_line(points, Stroke::new(1.5_f32, colour)));
         }
     }
-}
-
-/// The span of time a picture of the marks covers.
-fn span(marks: &[Mark]) -> (f64, f64) {
-    let first = marks.first().map_or(0.0, |m| m.t).min(0.0);
-    let last = marks.last().map_or(1.0, |m| m.t);
-    (first, (last - first).max(0.5))
 }
 
 /// A small picture of a whole take for a row of the history.
@@ -201,9 +209,18 @@ pub(super) fn timeline(ui: &mut egui::Ui, marks: &[Mark], bars: &[(f64, String)]
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::html_export;
 
     fn mark(dt_ms: Option<f64>) -> Mark {
         Mark { t: 1.0, lane: Lane::Snare, grade: Some(Grade::Good), dt_ms }
+    }
+
+    #[test]
+    fn the_exported_page_uses_the_colours_of_the_program() {
+        for g in [Grade::Perfect, Grade::Good, Grade::Ok, Grade::WrongPad, Grade::Missed] {
+            let c = grade_color(g);
+            assert_eq!(html_export::colour(Some(g)), format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b()));
+        }
     }
 
     #[test]

@@ -205,6 +205,7 @@ impl DrumApp {
     pub(super) fn start_take(&mut self) {
         self.stop_all_sound();
         self.practice.run = Some(Run::new(self.opts().passes));
+        self.history.runs += 1;
         self.begin_take();
         if !self.take_running() {
             self.practice.run = None;
@@ -525,6 +526,7 @@ impl DrumApp {
             bpm,
             count_in_bars: o.count_in_bars,
             click: o.click,
+            run: self.history.runs,
         });
         if let Some(past) = past {
             self.history.push(past);

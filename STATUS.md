@@ -40,6 +40,6 @@ A Rust desktop program (eframe/egui 0.29) that loads a MusicXML or MIDI drum sco
 - The V31's note map is the common Roland map, unverified; the hi-hat pedal polarity is the Roland convention, unverified. MIDI learn exists in Settings.
 - The kit is synthesised and simple; cymbals have been tested by their spectra, not by ear.
 - Not drawn: ties; D.S./D.C./coda are not followed; `score-timewise` is refused; only the first drum part of a file is read.
-- Takes are not kept between sessions (the CSV export exists); a progress log per score is the natural next feature.
+- Takes are not kept between sessions (the HTML export of chosen takes exists); a progress log per score is the natural next feature.
 - Keyboard pads are timestamped at frame time (about 16 ms): for testing, not for timing.
 - Dependencies are old on purpose (eframe 0.29, cpal 0.17): newer ones do not resolve together or change APIs the code uses.

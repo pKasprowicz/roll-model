@@ -431,14 +431,16 @@ CHECKS.append(check(
 CHECKS.append(check(
     "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "a develop build; the V31 helps",
     "10 min", "closing FEAT-12",
-    "<p><b>What changed.</b> Results lists the takes of the session with a small picture of each; a click shows its report, a chart along "
-    "the time of the take and its score as you played it.</p>",
-    ["A build made after this feature; record three takes of different quality, at least one on a rudiment."],
+    "<p><b>What changed.</b> Results lists the takes of the session at the side, by exercise, the passes of one recording framed together; a "
+    "click shows the report, a chart along the time of the take and its score as you played it. Ticked takes are exported as one HTML page.</p>",
+    ["A build made after this feature; record one take, then 3 passes, then a take on a rudiment."],
     [page("Steps", [
-        step("list", "Open <b>Results</b>.", "All takes, newest first, each with its picture.", [attach("list_shot", "Screenshot of the list")]),
+        step("list", "Open <b>Results</b>.", "The list is at the side, by exercise; the 3 passes are framed together with their mean.", [attach("list_shot", "Screenshot of the list")]),
         step("pick", "Click an older take.", "The figures, the chart and the score are those of that take, also after you changed tab or score."),
         step("chart", "Hover marks in the chart.", "Instrument, grade and offset; early is above the line, late below.", [attach("chart_shot", "Screenshot of the chart")]),
-        step("export", "Save the report of the older take.", "It is the report of that take."),
+        step("export", "Tick the framed passes and one other take, press <b>Export</b>, open the file in a browser.",
+             "One page: the ratings side by side, then each take with its score as played and the charts.",
+             [attach("export_file", "The exported page")]),
         step("want", "Should the history be kept between sessions, and is anything missing from the picture?", None,
              [txt("want_view", "Your view", long=True)], status=False),
     ])],

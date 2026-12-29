@@ -1,0 +1,415 @@
+//! Takes written out as one HTML page with pictures, which opens in any browser and needs no network:
+//! an overview of the chosen takes, then for each its rating, its score as played (a picture the
+//! program draws), every note along the time of the take, the spread of the timing and the figures.
+
+use std::fmt::Write as _;
+
+use crate::analysis::{Grade, Report};
+use crate::drums::Lane;
+
+/// One note of the score (hit or missed) or one extra hit, at its time in the take.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Mark {
+    /// Seconds from the first beat.
+    pub t: f64,
+    pub lane: Lane,
+    /// `None`: an extra hit, which belongs to no note.
+    pub grade: Option<Grade>,
+    /// Late is positive; `None` for a missed note and an extra hit.
+    pub dt_ms: Option<f64>,
+}
+
+/// One take as the page shows it. `text` and `csv` are the take in words and as a table
+/// (`export::take_report_text`, `export::take_csv`), carried inside the page.
+pub struct TakePage<'a> {
+    pub number: usize,
+    /// The score or rudiment.
+    pub title: String,
+    /// Its measures or repetitions.
+    pub what: String,
+    pub bpm: f64,
+    /// Takes with the same number were recorded one after the other, as passes of one recording.
+    pub run: usize,
+    pub report: &'a Report,
+    pub marks: Vec<Mark>,
+    /// The starts of the measures: seconds, and the number as printed.
+    pub bars: Vec<(f64, String)>,
+    pub window_ms: f64,
+    /// The score as it was played, as an `<svg>` element made by the program.
+    pub score_svg: String,
+    pub text: String,
+    pub csv: String,
+}
+
+/// Text made safe to put into the page or an attribute.
+pub fn escape(text: &str) -> String {
+    let mut s = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => s.push_str("&amp;"),
+            '<' => s.push_str("&lt;"),
+            '>' => s.push_str("&gt;"),
+            '"' => s.push_str("&quot;"),
+            '\'' => s.push_str("&#39;"),
+            c => s.push(c),
+        }
+    }
+    s
+}
+
+/// The colour of a grade, as in the program; `None` is an extra hit.
+pub fn colour(grade: Option<Grade>) -> &'static str {
+    match grade {
+        Some(Grade::Perfect) => "#2eb85c",
+        Some(Grade::Good) => "#8bc34a",
+        Some(Grade::Ok) => "#f2b134",
+        Some(Grade::WrongPad) => "#f27a1d",
+        Some(Grade::Missed) | None => "#e03e3e",
+    }
+}
+
+fn rating_colour(overall: f64) -> &'static str {
+    match overall {
+        o if o >= 90.0 => colour(Some(Grade::Perfect)),
+        o if o >= 75.0 => colour(Some(Grade::Good)),
+        o if o >= 60.0 => colour(Some(Grade::Ok)),
+        _ => colour(Some(Grade::Missed)),
+    }
+}
+
+/// A `data:` address holding `text`, so that a link can offer it as a file.
+fn data_url(mime: &str, text: &str) -> String {
+    let mut s = format!("data:{mime};charset=utf-8,");
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
+            s.push(b as char);
+        } else {
+            let _ = write!(s, "%{b:02X}");
+        }
+    }
+    s
+}
+
+/// The span of time a picture of the marks covers: its start and length.
+pub fn span(marks: &[Mark]) -> (f64, f64) {
+    let first = marks.first().map_or(0.0, |m| m.t).min(0.0);
+    let last = marks.last().map_or(1.0, |m| m.t);
+    (first, (last - first).max(0.5))
+}
+
+/// How far from the middle of a row of height `height` a mark sits: early above, late below.
+fn offset(mark: Mark, height: f64, window_ms: f64) -> f64 {
+    (mark.dt_ms.unwrap_or(0.0) / window_ms.max(1.0)).clamp(-1.0, 1.0) * (height / 2.0 - 3.0)
+}
+
+fn mark_svg(s: &mut String, m: Mark, x: f64, y: f64, r: f64) {
+    let c = colour(m.grade);
+    let tip = format!(
+        "<title>{} · {}{}</title>",
+        escape(m.lane.label()),
+        m.grade.map_or("Extra hit", Grade::label),
+        m.dt_ms.map_or(String::new(), |d| format!(" · {d:+.0} ms"))
+    );
+    let _ = match m.grade {
+        Some(Grade::Missed) => write!(
+            s,
+            r#"<path d="M{:.1} {:.1}l{d:.1} {d:.1}m0 -{d:.1}l-{d:.1} {d:.1}" stroke="{c}" stroke-width="1.5">{tip}</path>"#,
+            x - r,
+            y - r,
+            d = 2.0 * r
+        ),
+        Some(_) => write!(s, r#"<circle cx="{x:.1}" cy="{y:.1}" r="{r}" fill="{c}">{tip}</circle>"#),
+        None => write!(
+            s,
+            r#"<path d="M{x:.1} {:.1}L{:.1} {y:.1}L{x:.1} {:.1}L{:.1} {y:.1}Z" fill="none" stroke="{c}" stroke-width="1.5">{tip}</path>"#,
+            y - r - 1.0,
+            x + r + 1.0,
+            y + r + 1.0,
+            x - r - 1.0
+        ),
+    };
+}
+
+/// The small picture of a whole take.
+fn strip_svg(marks: &[Mark], window_ms: f64) -> String {
+    let (w, h) = (220.0, 26.0);
+    let mut s = format!(
+        r##"<svg class="strip" width="{w}" height="{h}" viewBox="0 0 {w} {h}"><rect width="{w}" height="{h}" rx="3" fill="#f2f2f2"/><path d="M0 13H{w}" stroke="#ccc"/>"##
+    );
+    let (start, length) = span(marks);
+    for &m in marks {
+        let x = 3.0 + (m.t - start) / length * (w - 6.0);
+        mark_svg(&mut s, m, x, h / 2.0 + offset(m, h, window_ms), 2.0);
+    }
+    s.push_str("</svg>");
+    s
+}
+
+/// Every note along the time of the take, one row for each instrument.
+fn timeline_svg(take: &TakePage) -> String {
+    let mut lanes: Vec<Lane> = take.marks.iter().map(|m| m.lane).collect();
+    lanes.sort();
+    lanes.dedup();
+    let (label, row, head) = (96.0, 36.0, 16.0);
+    let (start, length) = span(&take.marks);
+    let width = (label + length * 60.0).clamp(900.0, 20_000.0);
+    let height = head + lanes.len() as f64 * row;
+    let x_of = |t: f64| label + (t - start) / length * (width - label - 8.0);
+    let mut s = format!(r#"<svg width="{width:.0}" height="{height:.0}" viewBox="0 0 {width:.0} {height:.0}">"#);
+    for (t, number) in &take.bars {
+        let x = x_of(*t);
+        let _ = write!(
+            s,
+            r##"<path d="M{x:.1} {head}V{height:.0}" stroke="#ddd"/><text x="{:.1}" y="11" class="axis">{}</text>"##,
+            x + 2.0,
+            escape(number)
+        );
+    }
+    let mid_of = |i: usize| head + (i as f64 + 0.5) * row;
+    for (i, lane) in lanes.iter().enumerate() {
+        let mid = mid_of(i);
+        let _ = write!(
+            s,
+            r##"<path d="M{label} {mid:.1}H{width:.0}" stroke="#ddd"/><text x="0" y="{:.1}" class="axis">{}</text>"##,
+            mid + 4.0,
+            escape(lane.label())
+        );
+    }
+    for &m in &take.marks {
+        if let Some(i) = lanes.iter().position(|l| *l == m.lane) {
+            mark_svg(&mut s, m, x_of(m.t), mid_of(i) + offset(m, row, take.window_ms), 4.0);
+        }
+    }
+    s.push_str("</svg>");
+    s
+}
+
+/// How many matched hits fell how far from their note.
+fn histogram_svg(report: &Report, window_ms: f64) -> String {
+    const BINS: usize = 21;
+    let half = window_ms.max(20.0);
+    let bin = 2.0 * half / BINS as f64;
+    let mut counts = [0usize; BINS];
+    for d in report.results.iter().filter_map(|r| r.dt) {
+        let i = ((d.0 + half) / bin).floor();
+        if i >= 0.0 && (i as usize) < BINS {
+            counts[i as usize] += 1;
+        }
+    }
+    let max = counts.iter().copied().max().unwrap_or(0).max(1);
+    let (w, h, plot) = (630.0, 130.0, 108.0);
+    let column = w / BINS as f64;
+    let mut s = format!(r#"<svg width="{w}" height="{h}" viewBox="0 0 {w} {h}">"#);
+    for (i, n) in counts.iter().enumerate() {
+        let centre = (-half + (i as f64 + 0.5) * bin).abs();
+        let grade = if centre <= 20.0 {
+            Grade::Perfect
+        } else if centre <= 45.0 {
+            Grade::Good
+        } else {
+            Grade::Ok
+        };
+        let tall = plot * *n as f64 / max as f64;
+        let _ = write!(
+            s,
+            r#"<rect x="{:.1}" y="{:.1}" width="{:.1}" height="{tall:.1}" rx="2" fill="{}"><title>{n}</title></rect>"#,
+            i as f64 * column + 1.0,
+            plot - tall,
+            column - 2.0,
+            colour(Some(grade))
+        );
+    }
+    let _ = write!(
+        s,
+        r##"<path d="M{mid} 0V{plot}" stroke="#888"/><text x="0" y="125" class="axis">early −{half:.0} ms</text><text x="{mid}" y="125" class="axis" text-anchor="middle">0</text><text x="{w}" y="125" class="axis" text-anchor="end">late +{half:.0} ms</text></svg>"##,
+        mid = w / 2.0
+    );
+    s
+}
+
+/// The ratings of the takes side by side, when there is more than one.
+fn ratings_svg(takes: &[TakePage]) -> String {
+    let column = 56.0;
+    let width = takes.len() as f64 * column;
+    let mut s = format!(r#"<svg width="{width}" height="150" viewBox="0 0 {width} 150">"#);
+    for (i, t) in takes.iter().enumerate() {
+        let x = i as f64 * column;
+        let tall = t.report.overall.clamp(0.0, 100.0);
+        let _ = write!(
+            s,
+            r##"<a href="#take{n}"><rect x="{:.0}" y="{:.1}" width="36" height="{tall:.1}" rx="3" fill="{}"/><text x="{mid}" y="{:.1}" class="axis" text-anchor="middle">{:.0}</text><text x="{mid}" y="132" class="axis" text-anchor="middle">take {n}</text></a>"##,
+            x + 10.0,
+            118.0 - tall,
+            rating_colour(t.report.overall),
+            114.0 - tall,
+            t.report.overall,
+            n = t.number,
+            mid = x + 28.0,
+        );
+    }
+    s.push_str("</svg>");
+    s
+}
+
+fn section(s: &mut String, t: &TakePage) {
+    let r = t.report;
+    let title = escape(&t.title);
+    let _ = write!(
+        s,
+        r#"<section id="take{n}"><h2>Take {n} · {title}</h2><p class="what">{what} · {bpm:.0} BPM</p><div class="head"><div class="letter" style="color:{c}">{letter}</div><div class="total">{overall:.1}<small> / 100</small></div>"#,
+        n = t.number,
+        what = escape(&t.what),
+        bpm = t.bpm,
+        c = rating_colour(r.overall),
+        letter = escape(r.letter()),
+        overall = r.overall,
+    );
+    let tiles = [
+        ("Note accuracy", format!("{:.0}%", r.accuracy * 100.0)),
+        ("Average offset", format!("{:+.0} ms", r.mean_dt_ms)),
+        ("Consistency", format!("±{:.0} ms", r.std_dt_ms)),
+        ("Tempo drift", format!("{:+.0} ms/min", r.drift_ms_per_min)),
+        ("Perfect / Good / OK", format!("{} / {} / {}", r.perfect, r.good, r.ok)),
+        ("Wrong / Missed / Extra", format!("{} / {} / {}", r.wrong_pad, r.missed, r.extra)),
+        ("Dynamics", r.dynamics_score.map_or("n/a".to_string(), |d| format!("{:.0}%", d * 100.0))),
+    ];
+    for (name, value) in tiles {
+        let _ = write!(s, r#"<div class="tile"><span>{name}</span><b>{value}</b></div>"#);
+    }
+    let _ = write!(s, r#"</div><h3>On the score</h3><div class="score">{}</div>"#, t.score_svg);
+    let _ = write!(
+        s,
+        r#"<h3>How it went</h3><p class="what">A dot is a note that was hit (above the line: early, below: late), a cross a missed note, a diamond an extra hit.</p><div class="wide">{}</div>"#,
+        timeline_svg(t)
+    );
+    let _ = write!(s, r#"<h3>Timing distribution</h3><div class="wide">{}</div>"#, histogram_svg(r, t.window_ms));
+    s.push_str("<h3>Per instrument</h3><table><tr><th>Instrument</th><th>Expected</th><th>Hit</th><th>Missed</th><th>Wrong pad</th><th>Extra</th><th>Offset</th><th>Velocity</th></tr>");
+    for (lane, ls) in &r.lanes {
+        let (offset, velocity) = if ls.hit > 0 {
+            (format!("{:+.0} ± {:.0} ms", ls.mean_dt_ms, ls.std_dt_ms), format!("{:.0}", ls.mean_velocity))
+        } else {
+            ("–".to_string(), "–".to_string())
+        };
+        let _ = write!(
+            s,
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{offset}</td><td>{velocity}</td></tr>",
+            escape(lane.label()),
+            ls.expected,
+            ls.hit,
+            ls.missed,
+            ls.wrong_pad,
+            ls.extra
+        );
+    }
+    s.push_str("</table>");
+    if !r.feedback.is_empty() {
+        s.push_str("<h3>Feedback</h3><ul>");
+        for f in &r.feedback {
+            let _ = write!(s, "<li>{}</li>", escape(f));
+        }
+        s.push_str("</ul>");
+    }
+    let _ = write!(
+        s,
+        r#"<details><summary>Settings and every note</summary><p><a download="take_{}.csv" href="{}">Save as CSV (for a spreadsheet)</a></p><pre>{}</pre></details></section>"#,
+        t.number,
+        data_url("text/csv", &t.csv),
+        escape(&t.text)
+    );
+}
+
+const STYLE: &str = "body{font:15px/1.45 system-ui,sans-serif;margin:0 auto;max-width:1100px;padding:20px;color:#222;background:#fff}\
+h1{margin-bottom:0}h2{border-top:3px solid #3d8bfd;padding-top:14px;margin-top:34px;margin-bottom:0}h3{margin:22px 0 6px}\
+.what{color:#777;margin:2px 0 8px}.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center}\
+.letter{font-size:52px;font-weight:700}.total{font-size:28px;font-weight:700;margin-right:12px}.total small{font-size:14px;color:#777}\
+.tile{background:#f4f6f9;border-radius:8px;padding:6px 12px}.tile span{display:block;font-size:12px;color:#777}\
+.wide{overflow-x:auto}.wide svg{display:block}.score svg{width:100%;height:auto}svg .axis{font:11px system-ui,sans-serif;fill:#666}\
+table{border-collapse:collapse}td,th{padding:4px 10px;border-bottom:1px solid #e5e5e5;text-align:left;white-space:nowrap}\
+tr.run td{background:#eef4ff;font-weight:600}pre{background:#f4f6f9;padding:10px;overflow:auto;font-size:12px}\
+summary{cursor:pointer;margin-top:16px}@media print{details{display:none}section{break-before:page}}";
+
+/// The page for `takes`, in the order given; passes of one recording should stand together.
+pub fn takes_html(version: &str, written: &str, takes: &[TakePage]) -> String {
+    let mut s = format!(
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
+<title>Roll Model: takes</title><style>{STYLE}</style></head><body><h1>Roll Model: takes</h1><p class=\"what\">Version {} · written {} UTC</p>",
+        escape(version),
+        escape(written)
+    );
+    if takes.len() > 1 {
+        let _ = write!(s, r#"<div class="wide">{}</div>"#, ratings_svg(takes));
+    }
+    s.push_str("<div class=\"wide\"><table><tr><th>Take</th><th>What</th><th>BPM</th><th>Score</th><th>Accuracy</th><th>Timing</th><th>Extra</th><th>How it went</th></tr>");
+    for (i, t) in takes.iter().enumerate() {
+        let passes: Vec<&TakePage> = takes.iter().filter(|o| o.run == t.run).collect();
+        if passes.len() > 1 && (i == 0 || takes[i - 1].run != t.run) {
+            let mean = passes.iter().map(|p| p.report.overall).sum::<f64>() / passes.len() as f64;
+            let _ = write!(
+                s,
+                r#"<tr class="run"><td colspan="8">{} · {} passes of one recording · mean {mean:.0}</td></tr>"#,
+                escape(&t.title),
+                passes.len()
+            );
+        }
+        let r = t.report;
+        let _ = write!(
+            s,
+            r##"<tr><td><a href="#take{n}">Take {n}</a></td><td>{title} · {what}</td><td>{bpm:.0}</td><td style="color:{c}"><b>{overall:.0} {letter}</b></td><td>{accuracy:.0}%</td><td>{mean:+.0} ± {std:.0} ms</td><td>{extra}</td><td>{strip}</td></tr>"##,
+            n = t.number,
+            title = escape(&t.title),
+            what = escape(&t.what),
+            bpm = t.bpm,
+            c = rating_colour(r.overall),
+            overall = r.overall,
+            letter = escape(r.letter()),
+            accuracy = r.accuracy * 100.0,
+            mean = r.mean_dt_ms,
+            std = r.std_dt_ms,
+            extra = r.extra,
+            strip = strip_svg(&t.marks, t.window_ms),
+        );
+    }
+    s.push_str("</table></div>");
+    for t in takes {
+        section(&mut s, t);
+    }
+    s.push_str("</body></html>\n");
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::{analyze, expected_notes, Tolerances};
+    use crate::score::Score;
+    use crate::units::Seconds;
+
+    #[test]
+    fn the_page_shows_every_take_groups_the_passes_and_escapes_what_came_from_a_file() {
+        let score = Score::click_bar(4, 1);
+        let expected = expected_notes(&score, 0, 0, 1.0);
+        let report = analyze(&expected, &[], &Tolerances::default(), Seconds::INFINITY);
+        let take = |number, run| TakePage {
+            number,
+            title: "<script>\"A&B\"".into(),
+            what: "measures 1–1".into(),
+            bpm: 100.0,
+            run,
+            report: &report,
+            marks: vec![Mark { t: 0.0, lane: Lane::Snare, grade: Some(Grade::Missed), dt_ms: None }],
+            bars: vec![(0.0, "1".into())],
+            window_ms: 100.0,
+            score_svg: "<svg id=\"score\"></svg>".into(),
+            text: "a <text>".into(),
+            csv: "a,b\n".into(),
+        };
+        let page = takes_html("9.9.9", "now", &[take(1, 1), take(2, 1), take(3, 2)]);
+        for n in 1..=3 {
+            assert!(page.contains(&format!("<section id=\"take{n}\">")));
+        }
+        assert_eq!(page.matches("2 passes of one recording").count(), 1);
+        assert!(!page.contains("<script>") && page.contains("&lt;script&gt;&quot;A&amp;B&quot;"));
+        assert!(page.contains("a &lt;text&gt;") && page.contains("data:text/csv;charset=utf-8,a%2Cb%0A"));
+        assert!(!page.contains("http"), "the page needs no network");
+    }
+}
