@@ -432,7 +432,7 @@ CHECKS.append(check(
     "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "a develop build; the V31 helps",
     "10 min", "closing FEAT-12",
     "<p><b>What changed.</b> Results lists the takes of the session at the side, by exercise, the passes of one recording framed together; a "
-    "click shows the report, a chart along the time of the take and its score as you played it. Ticked takes are exported as one HTML page.</p>",
+    "click shows the report, a chart along the time of the take and its score as you played it. Ticked takes are exported as one HTML page, with the takes listed at its side.</p>",
     ["A build made after this feature; record one take, then 3 passes, then a take on a rudiment."],
     [page("Steps", [
         step("list", "Open <b>Results</b>.", "The list is at the side, by exercise; the 3 passes are framed together with their mean.", [attach("list_shot", "Screenshot of the list")]),

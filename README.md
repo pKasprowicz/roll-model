@@ -93,7 +93,7 @@ The **Rudiments** tab (between Score and Metronome) teaches the **PAS internatio
 
 The **Results** tab lists the takes of the session (the last 50, of the Score and Rudiments tabs alike) at the side: by exercise, the newest first, the passes of one recording framed together, each take with a small picture of how it went. Click a take to see its report, a chart of every note along the time of the take (one row per instrument; a dot is a hit, above the line early and below it late, a cross a missed note, a diamond an extra hit) and the score coloured as it was played. The history is not saved when the program is closed.
 
-**Export** writes one HTML page that opens in any browser without a network: tick takes (one, a whole recording, an exercise or all), or use **Export take** for the one shown. For each it has the score as played, the charts and the figures, and under *Settings and every note* the text report and a CSV.
+**Export** writes one HTML page that opens in any browser without a network: tick takes (one, a whole recording, an exercise or all), or use **Export take** for the one shown. The takes are listed in a side panel, by exercise with the passes of a recording together; for each it has the score as played, the charts and the figures, and under *Settings and every note* the text report and a CSV.
 
 ## Listening to the score
 

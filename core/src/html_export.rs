@@ -1,6 +1,6 @@
 //! Takes written out as one HTML page with pictures, which opens in any browser and needs no network:
-//! an overview of the chosen takes, then for each its rating, its score as played (a picture the
-//! program draws), every note along the time of the take, the spread of the timing and the figures.
+//! the chosen takes listed in a side panel, then for each its rating, its score as played (a picture
+//! the program draws), every note along the time of the take, the spread of the timing and the figures.
 
 use std::fmt::Write as _;
 
@@ -283,7 +283,7 @@ fn section(s: &mut String, t: &TakePage) {
         timeline_svg(t)
     );
     let _ = write!(s, r#"<h3>Timing distribution</h3><div class="wide">{}</div>"#, histogram_svg(r, t.window_ms));
-    s.push_str("<h3>Per instrument</h3><table><tr><th>Instrument</th><th>Expected</th><th>Hit</th><th>Missed</th><th>Wrong pad</th><th>Extra</th><th>Offset</th><th>Velocity</th></tr>");
+    s.push_str("<h3>Per instrument</h3><div class=\"wide\"><table><tr><th>Instrument</th><th>Expected</th><th>Hit</th><th>Missed</th><th>Wrong pad</th><th>Extra</th><th>Offset</th><th>Velocity</th></tr>");
     for (lane, ls) in &r.lanes {
         let (offset, velocity) = if ls.hit > 0 {
             (format!("{:+.0} ± {:.0} ms", ls.mean_dt_ms, ls.std_dt_ms), format!("{:.0}", ls.mean_velocity))
@@ -301,7 +301,7 @@ fn section(s: &mut String, t: &TakePage) {
             ls.extra
         );
     }
-    s.push_str("</table>");
+    s.push_str("</table></div>");
     if !r.feedback.is_empty() {
         s.push_str("<h3>Feedback</h3><ul>");
         for f in &r.feedback {
@@ -318,62 +318,95 @@ fn section(s: &mut String, t: &TakePage) {
     );
 }
 
-const STYLE: &str = "body{font:15px/1.45 system-ui,sans-serif;margin:0 auto;max-width:1100px;padding:20px;color:#222;background:#fff}\
+const STYLE: &str = "body{font:15px/1.45 system-ui,sans-serif;margin:0;display:flex;align-items:flex-start;color:#222;background:#fff}\
+nav{position:sticky;top:0;box-sizing:border-box;flex:0 0 280px;height:100vh;overflow-y:auto;padding:14px;background:#f4f6f9;border-right:1px solid #e0e4ea}\
+main{flex:1;min-width:0;max-width:1100px;padding:20px}\
 h1{margin-bottom:0}h2{border-top:3px solid #3d8bfd;padding-top:14px;margin-top:34px;margin-bottom:0}h3{margin:22px 0 6px}\
+nav h3{margin:16px 0 4px;font-size:14px}nav .run{border:1px solid #c5d6f3;border-radius:8px;padding:0 4px 4px;margin:6px 0}nav .run p{margin:4px 4px 0;font-size:12px;color:#777}\
+nav a{display:block;margin-top:4px;padding:5px 8px;border-radius:6px;background:#fff;color:inherit;text-decoration:none}nav a:hover,nav a:focus{background:#e3edff}\
+nav a span{display:block;font-size:12px;color:#777}nav a em{float:right;font-style:normal;font-weight:700}nav svg{display:block;max-width:100%}\
 .what{color:#777;margin:2px 0 8px}.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center}\
 .letter{font-size:52px;font-weight:700}.total{font-size:28px;font-weight:700;margin-right:12px}.total small{font-size:14px;color:#777}\
 .tile{background:#f4f6f9;border-radius:8px;padding:6px 12px}.tile span{display:block;font-size:12px;color:#777}\
 .wide{overflow-x:auto}.wide svg{display:block}.score svg{width:100%;height:auto}svg .axis{font:11px system-ui,sans-serif;fill:#666}\
 table{border-collapse:collapse}td,th{padding:4px 10px;border-bottom:1px solid #e5e5e5;text-align:left;white-space:nowrap}\
-tr.run td{background:#eef4ff;font-weight:600}pre{background:#f4f6f9;padding:10px;overflow:auto;font-size:12px}\
-summary{cursor:pointer;margin-top:16px}@media print{details{display:none}section{break-before:page}}";
+pre{background:#f4f6f9;padding:10px;overflow:auto;font-size:12px}summary{cursor:pointer;margin-top:16px}\
+@media(max-width:760px),print{body{display:block}nav{position:static;height:auto;border-right:0}}\
+@media print{details{display:none}section{break-before:page}}";
 
-/// The page for `takes`, in the order given; passes of one recording should stand together.
+/// The takes by score or rudiment, and under each the recordings with their passes, everything in
+/// the order it first appears.
+fn groups<'a, 'b>(takes: &'a [TakePage<'b>]) -> Vec<(&'a str, Vec<Vec<&'a TakePage<'b>>>)> {
+    let mut groups: Vec<(&str, Vec<Vec<&TakePage>>)> = Vec::new();
+    for t in takes {
+        let i = groups.iter().position(|(title, _)| *title == t.title).unwrap_or_else(|| {
+            groups.push((&t.title, Vec::new()));
+            groups.len() - 1
+        });
+        match groups[i].1.iter_mut().find(|passes| passes[0].run == t.run) {
+            Some(passes) => passes.push(t),
+            None => groups[i].1.push(vec![t]),
+        }
+    }
+    groups
+}
+
+/// One take in the side panel.
+fn entry(s: &mut String, t: &TakePage) {
+    let r = t.report;
+    let _ = write!(
+        s,
+        r##"<a href="#take{n}"><em style="color:{c}">{overall:.0} {letter}</em><b>Take {n}</b><span>{what} · {bpm:.0} BPM</span><span>{accuracy:.0}% · {mean:+.0} ± {std:.0} ms · {extra} extra</span>{strip}</a>"##,
+        n = t.number,
+        c = rating_colour(r.overall),
+        overall = r.overall,
+        letter = escape(r.letter()),
+        what = escape(&t.what),
+        bpm = t.bpm,
+        accuracy = r.accuracy * 100.0,
+        mean = r.mean_dt_ms,
+        std = r.std_dt_ms,
+        extra = r.extra,
+        strip = strip_svg(&t.marks, t.window_ms),
+    );
+}
+
+/// The page for `takes`: the list at the side and the takes themselves in the same order, by score
+/// or rudiment with the passes of one recording together.
 pub fn takes_html(version: &str, written: &str, takes: &[TakePage]) -> String {
     let mut s = format!(
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\
-<title>Roll Model: takes</title><style>{STYLE}</style></head><body><h1>Roll Model: takes</h1><p class=\"what\">Version {} · written {} UTC</p>",
+<title>Roll Model: takes</title><style>{STYLE}</style></head><body><nav aria-label=\"Takes\">"
+    );
+    let groups = groups(takes);
+    for (title, runs) in &groups {
+        let _ = write!(s, "<h3>{}</h3>", escape(title));
+        for passes in runs {
+            if passes.len() > 1 {
+                let mean = passes.iter().map(|p| p.report.overall).sum::<f64>() / passes.len() as f64;
+                let _ = write!(s, r#"<div class="run"><p>{} passes of one recording · mean {mean:.0}</p>"#, passes.len());
+            }
+            for t in passes {
+                entry(&mut s, t);
+            }
+            if passes.len() > 1 {
+                s.push_str("</div>");
+            }
+        }
+    }
+    let _ = write!(
+        s,
+        "</nav><main><h1>Roll Model: takes</h1><p class=\"what\">Version {} · written {} UTC</p>",
         escape(version),
         escape(written)
     );
     if takes.len() > 1 {
         let _ = write!(s, r#"<div class="wide">{}</div>"#, ratings_svg(takes));
     }
-    s.push_str("<div class=\"wide\"><table><tr><th>Take</th><th>What</th><th>BPM</th><th>Score</th><th>Accuracy</th><th>Timing</th><th>Extra</th><th>How it went</th></tr>");
-    for (i, t) in takes.iter().enumerate() {
-        let passes: Vec<&TakePage> = takes.iter().filter(|o| o.run == t.run).collect();
-        if passes.len() > 1 && (i == 0 || takes[i - 1].run != t.run) {
-            let mean = passes.iter().map(|p| p.report.overall).sum::<f64>() / passes.len() as f64;
-            let _ = write!(
-                s,
-                r#"<tr class="run"><td colspan="8">{} · {} passes of one recording · mean {mean:.0}</td></tr>"#,
-                escape(&t.title),
-                passes.len()
-            );
-        }
-        let r = t.report;
-        let _ = write!(
-            s,
-            r##"<tr><td><a href="#take{n}">Take {n}</a></td><td>{title} · {what}</td><td>{bpm:.0}</td><td style="color:{c}"><b>{overall:.0} {letter}</b></td><td>{accuracy:.0}%</td><td>{mean:+.0} ± {std:.0} ms</td><td>{extra}</td><td>{strip}</td></tr>"##,
-            n = t.number,
-            title = escape(&t.title),
-            what = escape(&t.what),
-            bpm = t.bpm,
-            c = rating_colour(r.overall),
-            overall = r.overall,
-            letter = escape(r.letter()),
-            accuracy = r.accuracy * 100.0,
-            mean = r.mean_dt_ms,
-            std = r.std_dt_ms,
-            extra = r.extra,
-            strip = strip_svg(&t.marks, t.window_ms),
-        );
-    }
-    s.push_str("</table></div>");
-    for t in takes {
+    for t in groups.iter().flat_map(|(_, runs)| runs).flatten() {
         section(&mut s, t);
     }
-    s.push_str("</body></html>\n");
+    s.push_str("</main></body></html>\n");
     s
 }
 
@@ -408,6 +441,10 @@ mod tests {
             assert!(page.contains(&format!("<section id=\"take{n}\">")));
         }
         assert_eq!(page.matches("2 passes of one recording").count(), 1);
+        let side = &page[page.find("<nav").unwrap()..page.find("</nav>").unwrap()];
+        for n in 1..=3 {
+            assert!(side.contains(&format!("href=\"#take{n}\"")), "take {n} is listed at the side");
+        }
         assert!(!page.contains("<script>") && page.contains("&lt;script&gt;&quot;A&amp;B&quot;"));
         assert!(page.contains("a &lt;text&gt;") && page.contains("data:text/csv;charset=utf-8,a%2Cb%0A"));
         assert!(!page.contains("http"), "the page needs no network");
