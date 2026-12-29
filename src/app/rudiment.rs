@@ -328,7 +328,6 @@ impl DrumApp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::TakeSummary;
     use crate::config::Config;
     use crate::practice_tempo::BPM_RANGE;
 
@@ -409,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn each_tab_keeps_its_own_score_tempo_and_takes() {
+    fn each_tab_keeps_its_own_score_and_tempo() {
         let mut app = app();
         app.open_file(&sample());
         app.practice.tempo = PracticeTempo::Bpm(80.0);
@@ -421,25 +420,12 @@ mod tests {
         assert!(app.source == Source::Rudiments);
         assert_eq!(app.practice.score.as_ref().unwrap().title, "Single stroke roll");
         assert!(app.has_main_score(), "the file is still there, parked");
-        app.practice.history.push(TakeSummary {
-            number: 1,
-            range: "x".into(),
-            bpm: 90.0,
-            overall: 90.0,
-            letter: "A",
-            accuracy: 1.0,
-            mean_dt: 0.0,
-            std_dt: 0.0,
-            extra: 0,
-        });
 
         app.view.tab = Tab::Score;
         app.sync_source();
         assert!(app.source == Source::Score);
         assert_eq!(app.practice.score.as_ref().unwrap().title, "Basic Rock Beat", "the file is back with its own settings");
         assert_eq!((app.practice.tempo.value(), app.practice.range_from), (80.0, 1));
-        assert!(app.practice.history.is_empty(), "the rudiment's history stays with the rudiment");
-        assert_eq!(app.parked.history.len(), 1);
 
         // Opening a file from the Rudiments tab goes to the Score tab and does not touch the rudiment.
         app.view.tab = Tab::Rudiments;
@@ -585,8 +571,8 @@ mod tests {
         assert_eq!(take.report().perfect, 32, "four bars of eight strokes");
         assert_eq!(take.report().hands.len(), 2);
         assert!(app.progress.best_bpm.contains_key(&16), "a perfect take is a clean one");
-        assert_eq!(app.practice.history.len(), 1);
-        assert_eq!(app.practice.history[0].range, "Single paradiddle ×4");
+        assert_eq!(app.history.takes.len(), 1);
+        assert_eq!(app.history.takes[0].range, "Single paradiddle ×4");
     }
 
     #[test]

@@ -111,6 +111,7 @@ pub(super) struct Shown {
 }
 
 /// One recorded attempt over a measure range.
+#[derive(Clone)]
 pub(super) struct Take {
     number: usize,
     /// What was played: the score's title, or the rudiment with its repetitions.
@@ -191,6 +192,19 @@ impl Take {
     pub(super) fn set_hits(&mut self, hits: Vec<Hit>) {
         self.hits = hits;
         self.shown.take();
+    }
+
+    /// The first and last measure it covers, as indices.
+    pub(super) fn measures(&self) -> (usize, usize) {
+        (self.from, self.to)
+    }
+
+    /// When each of its measures begins, in seconds from the first beat, with the printed number.
+    pub(super) fn bar_starts(&self, score: &Score) -> Vec<(f64, String)> {
+        score.measures()[self.from.min(score.measures().len())..(self.to + 1).min(score.measures().len())]
+            .iter()
+            .map(|m| ((score.tempo.q_to_sec(m.start_q, self.tempo_scale) - self.t0).0, m.number.clone()))
+            .collect()
     }
 
     pub(super) fn zero(&self) -> Instant {

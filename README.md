@@ -89,6 +89,10 @@ The **Rudiments** tab (between Score and Metronome) teaches the **PAS internatio
 - **Progress.** A take of the whole exercise that scores 85 or better is a *clean take*: its tempo is remembered as the **best clean tempo** of that rudiment (shown next to the rudiment and in the list). With **ladder** on, the tempo then goes up by 5 BPM, so you climb as long as you play it cleanly. The PAS advises practising open to close to open (slow, fast, slow).
 - **Controller.** While the Rudiments tab's practice is in use, the controls that choose measures choose repetitions and rudiment instead, with no change to the presets; see below.
 
+## Results and history
+
+The **Results** tab lists the takes of the session (the last 50, of the Score and Rudiments tabs alike), newest first, each with a small picture of how it went. Click a take to see its report, a chart of every note along the time of the take (one row per instrument; a dot is a hit, above the line early and below it late, a cross a missed note, a diamond an extra hit) and the score coloured as it was played. The history is not saved when the program is closed.
+
 ## Listening to the score
 
 **Listen** plays exactly what a take would ask of you: the selected measures, the practice tempo, and the same count-in and click. Accents are louder than normal strokes, ghost notes softer, and grace notes land just before the beat.

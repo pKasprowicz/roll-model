@@ -16,8 +16,9 @@ use crate::score::Score;
 use crate::score::{Click, Clicks};
 use crate::units::{Quarters, Seconds};
 
+use super::history::PastTake;
 use super::take::{signed_secs, Plan, Run, Shown, StopReason, Take};
-use super::{Calibration, DrumApp, Listen, ListenKey, Source, TakeSummary, CLEAN_TAKE, RESTART_DELAY};
+use super::{Calibration, DrumApp, Listen, ListenKey, Source, CLEAN_TAKE, RESTART_DELAY};
 
 /// Whether Listen begins with the count-in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,14 +227,14 @@ impl DrumApp {
             score.measures()[plan.to].number,
             plan.bpm
         );
-        let take = Take::start(self.practice.takes_started + 1, label, window, &plan, expected, &self.cfg.tol);
+        let take = Take::start(self.history.started + 1, label, window, &plan, expected, &self.cfg.tol);
         let opts = self.click_run_options("take");
         let mut cues = playback::click_cues(&plan.clicks);
         if let Some(clock) = opts.clock.as_ref() {
             cues = playback::with_clock(cues, plan_clock(score, &plan, clock));
         }
         self.take_clicks = Some(Player::start(plan.zero, cues, plan.end_sec.0, opts, self.playback.take_control().clone()));
-        self.practice.takes_started += 1;
+        self.history.started += 1;
         self.practice.take = Some(take);
     }
 
@@ -501,17 +502,6 @@ impl DrumApp {
         if let Some(run) = self.practice.run.as_mut() {
             run.record(r.overall);
         }
-        self.practice.history.push(TakeSummary {
-            number: take.number(),
-            range,
-            bpm,
-            overall: r.overall,
-            letter: r.letter(),
-            accuracy: r.accuracy,
-            mean_dt: r.mean_dt_ms,
-            std_dt: r.std_dt_ms,
-            extra: r.extra,
-        });
         let summary = format!(
             "Take {}: {:.0} ({}) — accuracy {:.0}%, timing {:+.0} ± {:.0} ms, {} missed, {} extra",
             take.number(),
@@ -523,6 +513,22 @@ impl DrumApp {
             r.missed,
             r.extra
         );
+        let o = match self.source {
+            Source::Score => &self.cfg.score,
+            Source::Rudiments => &self.cfg.rudiments,
+        };
+        let past = score.map(|s| PastTake {
+            take: take.clone(),
+            score: self.history.score_copy(s, self.score_gen),
+            score_gen: self.score_gen,
+            range,
+            bpm,
+            count_in_bars: o.count_in_bars,
+            click: o.click,
+        });
+        if let Some(past) = past {
+            self.history.push(past);
+        }
         TakeOutcome::Graded { summary, clean_bpm: clean.then_some(bpm) }
     }
 

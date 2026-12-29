@@ -4,6 +4,7 @@ mod audio_output;
 mod controller_help;
 mod controls;
 mod debounce;
+mod history;
 mod home;
 mod import_menu;
 mod metro;
@@ -82,8 +83,6 @@ struct Practice {
     take: Option<Take>,
     /// The passes of the recording in progress, when it has more than the one take.
     run: Option<take::Run>,
-    takes_started: usize,
-    history: Vec<TakeSummary>,
     /// Whether Listen plays the notes, and whether the score follows the playhead.
     notes: bool,
     follow: bool,
@@ -101,8 +100,6 @@ impl Practice {
             tempo: PracticeTempo::default(),
             take: None,
             run: None,
-            takes_started: 0,
-            history: Vec::new(),
             notes: true,
             follow: true,
         }
@@ -115,18 +112,6 @@ const TAKE_LINE_HEIGHT: f32 = 42.0;
 
 /// A take of a rudiment counts as clean from this overall score on.
 const CLEAN_TAKE: f64 = 85.0;
-
-struct TakeSummary {
-    number: usize,
-    range: String,
-    bpm: f64,
-    overall: f64,
-    letter: &'static str,
-    accuracy: f64,
-    mean_dt: f64,
-    std_dt: f64,
-    extra: usize,
-}
 
 struct Calibration {
     zero: Instant,
@@ -164,6 +149,8 @@ pub struct DrumApp {
     source: Source,
     practice: Practice,
     parked: Practice,
+    /// The takes of this session, of the Score and the Rudiments tab alike.
+    history: history::History,
     /// Counts the scores put in place, so that Listen notices a new one.
     score_gen: u32,
     /// The Rudiments tab's own state (the chosen rudiment itself is in `cfg`).
@@ -262,6 +249,7 @@ impl DrumApp {
             source: Source::Score,
             practice: Practice::new(),
             parked: Practice::new(),
+            history: Default::default(),
             score_gen: 0,
             rud: rudiment::TabState::default(),
             trigger: crate::trigger::Detector::default(),

@@ -477,7 +477,7 @@ fn a_recording_of_three_passes_is_three_takes_one_after_the_other_and_one_line_a
     finish_pass(&mut app);
     assert!(!app.take_running() && app.take_clicks.is_none(), "after the third it is over");
     assert!(app.view.status.starts_with("3 passes recorded"), "{}", app.view.status);
-    assert_eq!(app.practice.history.len(), 3, "each pass is a take of its own");
+    assert_eq!(app.history.takes.len(), 3, "each pass is a take of its own");
     assert!(app.practice.run.is_none());
 }
 

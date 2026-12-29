@@ -1,9 +1,14 @@
-//! The Results tab: the report of a take, the histogram and the CSV export.
+//! The Results tab: the takes of the session, the report of the chosen one with its pictures, and the exports.
 
 use egui::{Color32, RichText};
 
+use crate::analysis::Grade;
+use crate::render::{self, LayoutOpts, PlayedNote, ScoreView};
+use crate::score::Score;
 use crate::theme;
 
+use super::history::{self, History};
+use super::take::Take;
 use super::DrumApp;
 
 pub(super) fn grade_letter_color(overall: f64) -> Color32 {
@@ -65,14 +70,73 @@ enum TakeOutput {
     CopyReport,
 }
 
+/// The take the Results tab is about: the one recording, else the chosen or newest of the history.
+struct Viewed<'a> {
+    take: &'a Take,
+    score: &'a Score,
+    count_in_bars: u32,
+    click: bool,
+}
+
+/// The list of the takes of the session, newest first, each with its picture; returns the one clicked.
+fn history_list(ui: &mut egui::Ui, history: &History, shown: Option<usize>, window_ms: f64) -> Option<usize> {
+    let mut clicked = None;
+    ui.heading("History");
+    egui::ScrollArea::vertical().id_salt("history").max_height(190.0).auto_shrink([false, true]).show(ui, |ui| {
+        egui::Grid::new("history").num_columns(8).striped(true).spacing([14.0, 4.0]).show(ui, |ui| {
+            for h in ["Take", "What", "BPM", "Score", "Accuracy", "Timing", "Extra", "How it went"] {
+                ui.label(RichText::new(h).strong());
+            }
+            ui.end_row();
+            for past in history.takes.iter().rev() {
+                let (number, r) = (past.take.number(), past.take.report());
+                let mut pick = false;
+                pick |= ui.selectable_label(shown == Some(number), format!("Take {number}")).clicked();
+                let what =
+                    if past.range == past.take.label() { past.range.clone() } else { format!("{} · {}", past.take.label(), past.range) };
+                ui.label(what);
+                ui.label(format!("{:.0}", past.bpm));
+                ui.label(RichText::new(format!("{:.0} {}", r.overall, r.letter())).color(grade_letter_color(r.overall)));
+                ui.label(format!("{:.0}%", r.accuracy * 100.0));
+                ui.label(format!("{:+.0} ± {:.0} ms", r.mean_dt_ms, r.std_dt_ms));
+                ui.label(r.extra.to_string());
+                pick |= history::strip(ui, &history::marks(&past.take, &past.score), window_ms).clicked();
+                ui.end_row();
+                if pick {
+                    clicked = Some(number);
+                }
+            }
+        });
+    });
+    clicked
+}
+
 impl DrumApp {
+    fn viewed(&self) -> Option<Viewed<'_>> {
+        let current = self.practice.take.as_ref().zip(self.practice.score.as_ref());
+        let past = self.history.viewed().filter(|_| !self.take_running());
+        match past {
+            Some(p) => Some(Viewed { take: &p.take, score: &p.score, count_in_bars: p.count_in_bars, click: p.click }),
+            None => current.map(|(take, score)| Viewed { take, score, count_in_bars: self.opts().count_in_bars, click: self.opts().click }),
+        }
+    }
+
     pub(super) fn results_tab(&mut self, ui: &mut egui::Ui) {
         let mut asked: Option<TakeOutput> = None;
+        let mut chosen: Option<usize> = None;
+        let window_ms = self.cfg.tol.window_ms;
+        let opts = self.opts().clone();
+        // The cache is taken out while the take it draws is borrowed, and put back at the end.
+        let mut cache = std::mem::take(&mut self.history.cache);
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            let Some(take) = self.practice.take.as_ref() else {
+            let Some(Viewed { take, score, .. }) = self.viewed() else {
                 ui.label("Record a take on the Score or Rudiments tab to see the analysis here.");
                 return;
             };
+            if !self.history.takes.is_empty() {
+                chosen = history_list(ui, &self.history, Some(take.number()), window_ms);
+                ui.separator();
+            }
             let r = &take.report();
             if r.evaluated == 0 {
                 ui.label("No notes have been graded yet.");
@@ -101,7 +165,32 @@ impl DrumApp {
                     asked = Some(TakeOutput::CopyReport);
                 }
             });
-            ui.add_space(6.0);
+            ui.add_space(8.0);
+            ui.heading("How it went");
+            ui.label(RichText::new("One row for each instrument, along the time of the take. A dot is a note that was hit (above the line: early, below: late), a cross a missed note, a diamond an extra hit.").small().weak());
+            let marks = history::marks(take, score);
+            history::timeline(ui, &marks, &take.bar_starts(score), window_ms);
+
+            ui.add_space(8.0);
+            egui::CollapsingHeader::new("On the score").default_open(true).show(ui, |ui| {
+                let shown = take.shown(score);
+                let played: &[PlayedNote] = &shown.played;
+                let grades: &[Option<Grade>] = &shown.grades;
+                let view = ScoreView {
+                    score,
+                    score_gen: take.number() as u32,
+                    grades,
+                    played,
+                    playhead_q: None,
+                    range: take.measures(),
+                    zoom: opts.zoom,
+                    follow: false,
+                    layout: LayoutOpts { bars_per_row: 0, align_bar: 0, break_at_pause: opts.break_at_pause },
+                };
+                render::show(ui, &view, &mut cache);
+            });
+
+            ui.add_space(8.0);
             egui::Grid::new("metrics").num_columns(2).striped(true).show(ui, |ui| {
                 let mut row = |k: &str, v: String| {
                     ui.label(k);
@@ -181,28 +270,11 @@ impl DrumApp {
                     }
                 });
             }
-
-            if !self.practice.history.is_empty() {
-                ui.add_space(8.0);
-                ui.heading("Session history");
-                egui::Grid::new("history").num_columns(7).striped(true).show(ui, |ui| {
-                    for h in ["Take", "Measures", "BPM", "Score", "Accuracy", "Timing", "Extra"] {
-                        ui.label(RichText::new(h).strong());
-                    }
-                    ui.end_row();
-                    for t in self.practice.history.iter().rev() {
-                        ui.label(t.number.to_string());
-                        ui.label(t.range.as_str());
-                        ui.label(format!("{:.0}", t.bpm));
-                        ui.label(RichText::new(format!("{:.0} {}", t.overall, t.letter)).color(grade_letter_color(t.overall)));
-                        ui.label(format!("{:.0}%", t.accuracy * 100.0));
-                        ui.label(format!("{:+.0} ± {:.0} ms", t.mean_dt, t.std_dt));
-                        ui.label(t.extra.to_string());
-                        ui.end_row();
-                    }
-                });
-            }
         });
+        self.history.cache = cache;
+        if chosen.is_some() {
+            self.history.selected = chosen;
+        }
         match asked {
             Some(TakeOutput::Csv) => self.export_csv(),
             Some(TakeOutput::SaveReport) => self.save_report(),
@@ -217,7 +289,7 @@ impl DrumApp {
     }
 
     pub(super) fn export_csv(&mut self) {
-        let (Some(take), Some(score)) = (self.practice.take.as_ref(), self.practice.score.as_ref()) else { return };
+        let Some(Viewed { take, score, .. }) = self.viewed() else { return };
         let Some(path) =
             rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name(format!("take_{}.csv", take.number())).save_file()
         else {
@@ -233,7 +305,7 @@ impl DrumApp {
     /// The text report of the take on the Results tab: the program, the take, the sound and the grading
     /// settings, then the statistics (`export::take_report_text`).
     pub(super) fn take_report(&self) -> Option<String> {
-        let (take, score) = (self.practice.take.as_ref()?, self.practice.score.as_ref()?);
+        let Viewed { take, score, count_in_bars, click } = self.viewed()?;
         let c = &self.cfg;
         let line = |k: &str, v: String| (k.to_string(), v);
         let onoff = |on: bool| if on { "on" } else { "off" }.to_string();
@@ -274,7 +346,7 @@ impl DrumApp {
                         line("Tempo", format!("{:.1} BPM", take.bpm(score))),
                         line("Hits recorded", take.hits().len().to_string()),
                         line("Matching window", format!("{:?}", take.window())),
-                        line("Count-in bars", self.opts().count_in_bars.to_string()),
+                        line("Count-in bars", count_in_bars.to_string()),
                     ],
                 ),
                 (
@@ -300,7 +372,7 @@ impl DrumApp {
                                 "off".into()
                             },
                         ),
-                        line("Click switch (K) during the take", onoff(self.opts().click)),
+                        line("Click switch (K) during the take", onoff(click)),
                     ],
                 ),
                 (
@@ -318,7 +390,7 @@ impl DrumApp {
 
     pub(super) fn save_report(&mut self) {
         let Some(text) = self.take_report() else { return };
-        let number = self.practice.take.as_ref().map_or(0, |t| t.number());
+        let number = self.viewed().map_or(0, |v| v.take.number());
         let Some(path) = rfd::FileDialog::new().add_filter("Text", &["txt"]).set_file_name(format!("take_{number}_report.txt")).save_file()
         else {
             return;
@@ -327,5 +399,56 @@ impl DrumApp {
             Ok(()) => self.view.status = format!("Saved {}", path.display()),
             Err(e) => self.view.error = Some(format!("Could not save: {e}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::analysis::Hit;
+    use crate::app::take::StopReason;
+    use crate::app::Tab;
+    use crate::config::Config;
+
+    /// Records a take of the sample with every note played, but the last `missed`.
+    fn record(app: &mut DrumApp, missed: usize) {
+        app.start_take();
+        let take = app.practice.take.as_mut().expect("recording");
+        let hits: Vec<Hit> = take.expected().iter().map(|e| Hit { t: e.t, note: 36, velocity: 90, lane: e.lane }).collect();
+        let n = hits.len() - missed;
+        take.set_hits(hits[..n].to_vec());
+        app.stop_take(StopReason::Completed);
+    }
+
+    #[test]
+    fn every_take_is_kept_and_can_be_chosen_and_looked_at_after_the_score_changed() {
+        let mut app = DrumApp::with_config(Config::default());
+        (app.cfg.score.click_volume, app.cfg.score.count_in_bars) = (0.0, 0);
+        app.cfg.click_audio = false;
+        app.open_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("basic_rock_beat.musicxml"));
+        record(&mut app, 0);
+        record(&mut app, 2);
+        assert_eq!(app.history.takes.len(), 2);
+        assert_eq!(app.viewed().unwrap().take.number(), 2, "the newest is shown");
+        let marks = history::marks(&app.history.takes[1].take, &app.history.takes[1].score);
+        assert_eq!(marks.iter().filter(|m| m.grade == Some(Grade::Missed)).count(), 2);
+        assert!(marks.windows(2).all(|w| w[0].t <= w[1].t));
+
+        app.history.selected = Some(1);
+        app.show_tab(Tab::Rudiments);
+        let viewed = app.viewed().unwrap();
+        assert_eq!((viewed.take.number(), viewed.score.title.as_str()), (1, "Basic Rock Beat"), "with its own score");
+        assert!(app.take_report().is_some_and(|text| text.contains("Basic Rock Beat")));
+
+        // The tab draws with its history, chart and score.
+        app.view.tab = Tab::Results;
+        let ctx = egui::Context::default();
+        for _ in 0..2 {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| app.results_tab(ui));
+            });
+        }
+        app.history.discard(1);
+        assert_eq!(app.viewed().unwrap().take.number(), 2);
     }
 }

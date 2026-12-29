@@ -199,7 +199,7 @@ impl DrumApp {
             Action::NextRudiment => self.step_rudiment(1),
             Action::DiscardTake => {
                 if let Some(take) = self.practice.take.take() {
-                    self.practice.history.retain(|h| h.number != take.number());
+                    self.history.discard(take.number());
                     self.view.status = format!("Take {} discarded.", take.number());
                 }
             }
