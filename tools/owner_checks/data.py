@@ -101,8 +101,8 @@ DONE = [
 ]
 
 WAITING = [
-    ("FEAT-11, UI-6, UI-7", "check A8: settings per tab, the bigger menu, the right-click menu (built, not yet released)"),
-    ("FEAT-12", "check A9: the history of takes (built, not yet released)"),
+    ("Closing FEAT-11, UI-6, UI-7 (#116, #118, #119)", "check A8: settings per tab, the bigger menu, the right-click menu (built, not yet released)"),
+    ("Closing FEAT-12 (#117)", "check A9: the history of takes (built, not yet released)"),
     ("Closing RUD-2 (#18)", "check B6: a buzz roll on the V31 (built, not yet released)"),
     ("Closing FEAT-2 (#32)", "check A7: accent patterns and tap tempo (built, not yet released)"),
     ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes (released in 0.10.7)"),
@@ -411,7 +411,7 @@ CHECKS.append(check(
 CHECKS.sort(key=lambda c: c["id"])
 
 CHECKS.append(check(
-    "A8", "A. The current build", "Settings per tab, the bigger menu, the right-click menu", ["–"], "a develop build; headphones or speakers",
+    "A8", "A. The current build", "Settings per tab, the bigger menu, the right-click menu", ["#116", "#118", "#119"], "a develop build; headphones or speakers",
     "10 min", "closing FEAT-11, UI-6 and UI-7",
     "<p><b>What changed.</b> Score, Rudiments and Metronome each keep their own click volume, count-in and so on; the buttons at the top are "
     "bigger; a right click on a measure offers where to start and stop.</p>",
@@ -429,7 +429,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A9", "A. The current build", "History of takes on the Results tab", ["–"], "a develop build; the V31 helps",
+    "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "a develop build; the V31 helps",
     "10 min", "closing FEAT-12",
     "<p><b>What changed.</b> Results lists the takes of the session with a small picture of each; a click shows its report, a chart along "
     "the time of the take and its score as you played it.</p>",
