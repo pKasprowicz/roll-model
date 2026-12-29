@@ -162,7 +162,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A7", "A. The current build", "Accent patterns and tap tempo on the Metronome tab (#32)", ["#32"], "a develop build; headphones or speakers",
+    "A7", "A. The current build", "Accent patterns and tap tempo on the Metronome tab (#32)", ["#32"], "the candidate 0.11.0-rc.3; headphones or speakers",
     "10 min", "closing FEAT-2",
     "<p><b>What changed.</b> On the Metronome tab each beat circle can be clicked to make that beat an <i>accent</i> (thick red ring), a "
     "<i>normal</i> beat or <i>silent</i> (a small dot). A <b>Tap tempo (T)</b> button and the <b>T</b> key set the tempo from your taps.</p>",
@@ -411,7 +411,7 @@ CHECKS.append(check(
 CHECKS.sort(key=lambda c: c["id"])
 
 CHECKS.append(check(
-    "A8", "A. The current build", "Settings per tab, the bigger menu, the right-click menu", ["#116", "#118", "#119"], "a develop build; headphones or speakers",
+    "A8", "A. The current build", "Settings per tab, the bigger menu, the right-click menu", ["#116", "#118", "#119"], "the candidate 0.11.0-rc.3; headphones or speakers",
     "10 min", "closing FEAT-11, UI-6 and UI-7",
     "<p><b>What changed.</b> Score, Rudiments and Metronome each keep their own click volume, count-in and so on; the buttons at the top are "
     "bigger; a right click on a measure offers where to start and stop.</p>",
@@ -429,7 +429,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "a develop build; the V31 helps",
+    "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "the candidate 0.11.0-rc.3; the V31 helps",
     "10 min", "closing FEAT-12",
     "<p><b>What changed.</b> Results lists the takes of the session at the side, by exercise, the passes of one recording framed together; a "
     "click shows the report, a chart along the time of the take and its score as you played it. Ticked takes are exported as one HTML page, with the takes listed at its side.</p>",
