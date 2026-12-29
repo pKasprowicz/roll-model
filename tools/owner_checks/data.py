@@ -101,6 +101,8 @@ DONE = [
 ]
 
 WAITING = [
+    ("FEAT-11, UI-6, UI-7", "check A8: settings per tab, the bigger menu, the right-click menu (built, not yet released)"),
+    ("FEAT-12", "check A9: the history of takes (built, not yet released)"),
     ("Closing RUD-2 (#18)", "check B6: a buzz roll on the V31 (built, not yet released)"),
     ("Closing FEAT-2 (#32)", "check A7: accent patterns and tap tempo (built, not yet released)"),
     ("Closing FEAT-8 / FEAT-10 (#111, #113)", "check A5: recording N passes (released in 0.10.7)"),
@@ -407,3 +409,37 @@ CHECKS.append(check(
 ))
 
 CHECKS.sort(key=lambda c: c["id"])
+
+CHECKS.append(check(
+    "A8", "A. The current build", "Settings per tab, the bigger menu, the right-click menu", ["–"], "a develop build; headphones or speakers",
+    "10 min", "closing FEAT-11, UI-6 and UI-7",
+    "<p><b>What changed.</b> Score, Rudiments and Metronome each keep their own click volume, count-in and so on; the buttons at the top are "
+    "bigger; a right click on a measure offers where to start and stop.</p>",
+    ["A build made after these features; the sample score open."],
+    [page("Steps", [
+        step("apart", "On <b>Score</b> set count-in 2, click volume low, passes 3. Open <b>Rudiments</b> and <b>Metronome</b>.",
+             "Neither took over those values; change theirs, go back, and Score is as you left it."),
+        step("keep", "Close the program and open it again.", "Each tab has its values back (unlimited passes start as 1)."),
+        step("menu", "Hit the menu buttons with the mouse from where you sit, and make the window narrow.",
+             "They are easy to hit; in a narrow window they wrap to a second row.", [txt("menu_view", "Your view", long=True)]),
+        step("context", "Right-click measure 2: <i>Start here</i>; measure 3: <i>Stop here</i>; then <i>The whole score</i>.",
+             "The highlight and the from/to sliders follow; the menu closes after a choice."),
+        step("locked", "Right-click while a take records.", "The menu says it is locked."),
+    ])],
+))
+
+CHECKS.append(check(
+    "A9", "A. The current build", "History of takes on the Results tab", ["–"], "a develop build; the V31 helps",
+    "10 min", "closing FEAT-12",
+    "<p><b>What changed.</b> Results lists the takes of the session with a small picture of each; a click shows its report, a chart along "
+    "the time of the take and its score as you played it.</p>",
+    ["A build made after this feature; record three takes of different quality, at least one on a rudiment."],
+    [page("Steps", [
+        step("list", "Open <b>Results</b>.", "All takes, newest first, each with its picture.", [attach("list_shot", "Screenshot of the list")]),
+        step("pick", "Click an older take.", "The figures, the chart and the score are those of that take, also after you changed tab or score."),
+        step("chart", "Hover marks in the chart.", "Instrument, grade and offset; early is above the line, late below.", [attach("chart_shot", "Screenshot of the chart")]),
+        step("export", "Save the report of the older take.", "It is the report of that take."),
+        step("want", "Should the history be kept between sessions, and is anything missing from the picture?", None,
+             [txt("want_view", "Your view", long=True)], status=False),
+    ])],
+))
