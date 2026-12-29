@@ -651,7 +651,7 @@ fn dynamics_score(r: &Report, hits: &[Hit], model: &ScoringModel) -> Option<f64>
             good += 1;
         }
     }
-    (checks > 0).then(|| good as f64 / checks as f64)
+    (checks > 0).then_some(good as f64 / checks as f64)
 }
 
 fn feedback(r: &Report, a: &Advice) -> Vec<String> {
