@@ -73,6 +73,7 @@ impl DrumApp {
                 });
                 self.playback_switches(ui, running);
             });
+            self.ramp_and_volume(ui, running);
         });
         self.score_body(ui, running, n_measures);
     }
@@ -173,13 +174,29 @@ impl DrumApp {
             ui.label("passes");
             widgets::passes(ui, &mut o.passes);
             widgets::Slider::new("count-in bars", &mut o.count_in_bars, limits::COUNT_IN_BARS.range()).show(ui);
-            ui.checkbox(&mut o.listen_count_in, "in Listen")
-                .on_hover_text("Start Listen with the count-in too. A recording always has one; switch this off to hear the music at once.");
-            widgets::Slider::new("ramp +", &mut o.ramp_percent, limits::RAMP_PERCENT.range()).suffix(" %").zero_text("off").show(ui)
-                .on_hover_text("With more than one pass, Listen gets faster by this many per cent of the written tempo every few passes (up to three times the starting tempo). Takes effect at the next start.");
-            if o.ramp_percent > 0 {
-                widgets::Slider::new("every", &mut o.ramp_passes, limits::RAMP_PASSES.range()).suffix(" passes").show(ui);
-            }
+            ui.checkbox(&mut o.listen_count_in, "in Listen").on_hover_text(
+                "Start Listen with the count-in too. A recording always has one; switch this off to hear the music at once.",
+            );
+        });
+        *self.opts_mut() = o;
+    }
+
+    /// The row under the switches: Listen's tempo ramp and the volume of the click. A row of its own,
+    /// so that both stay on screen in a window of the usual width.
+    pub(super) fn ramp_and_volume(&mut self, ui: &mut egui::Ui, running: bool) {
+        let mut o = self.opts().clone();
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(!running, |ui| {
+                widgets::Slider::new("ramp +", &mut o.ramp_percent, limits::RAMP_PERCENT.range())
+                    .suffix(" %")
+                    .zero_text("off")
+                    .show(ui)
+                    .on_hover_text("With more than one pass, Listen gets faster by this many per cent of the written tempo every few passes (up to three times the starting tempo). Takes effect at the next start.");
+                if o.ramp_percent > 0 {
+                    widgets::Slider::new("every", &mut o.ramp_passes, limits::RAMP_PASSES.range()).suffix(" passes").show(ui);
+                }
+            });
+            // The volume can be set while the music plays, like the click switch.
             widgets::Slider::new("click volume", &mut o.click_volume, limits::CLICK_VOLUME.range()).step(0.02).show(ui);
         });
         *self.opts_mut() = o;

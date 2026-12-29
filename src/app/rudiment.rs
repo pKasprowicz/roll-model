@@ -239,6 +239,7 @@ impl DrumApp {
                 });
                 self.playback_switches(ui, running);
             });
+            self.ramp_and_volume(ui, running);
         });
         self.score_body(ui, running, n_measures);
     }
