@@ -274,7 +274,7 @@ impl DrumApp {
                         line("Tempo", format!("{:.1} BPM", take.bpm(score))),
                         line("Hits recorded", take.hits().len().to_string()),
                         line("Matching window", format!("{:?}", take.window())),
-                        line("Count-in bars", c.count_in_bars.to_string()),
+                        line("Count-in bars", self.opts().count_in_bars.to_string()),
                     ],
                 ),
                 (
@@ -300,7 +300,7 @@ impl DrumApp {
                                 "off".into()
                             },
                         ),
-                        line("Click switch (K) during the take", onoff(c.metronome_during_take)),
+                        line("Click switch (K) during the take", onoff(self.opts().click)),
                     ],
                 ),
                 (

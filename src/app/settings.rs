@@ -291,11 +291,9 @@ impl DrumApp {
         ui.add_space(10.0);
         ui.heading("Metronome");
         ui.add_enabled_ui(HAS_AUDIO, |ui| {
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut self.cfg.click_audio, "Click through the computer's sound output");
-                widgets::Slider::new("volume", &mut self.cfg.click_volume, limits::CLICK_VOLUME.range()).step(0.02).show(ui);
-            });
+            ui.checkbox(&mut self.cfg.click_audio, "Click through the computer's sound output");
         });
+        widgets::hint(ui, "The Score, Rudiments and Metronome tabs each have their own click volume, next to their other controls.");
         ui.checkbox(&mut self.cfg.click_midi, "Send the click to the MIDI output");
         ui.horizontal(|ui| {
             widgets::Slider::new("click note", &mut self.cfg.click_note, 0..=127).show(ui);

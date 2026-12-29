@@ -26,22 +26,14 @@ pub struct Config {
     /// computer that much later. Grading is not affected.
     pub sync_display: bool,
     pub tol: Tolerances,
-    pub metronome_during_take: bool,
-    pub count_in_bars: u32,
-    /// Listen starts with the count-in too (a take always does).
-    pub listen_count_in: bool,
-    /// A bar that ends with a pause is the last of its row on the Score tab.
-    pub break_at_pause: bool,
-    /// Listen with the loop on raises the tempo by `ramp_percent` (points of the written tempo,
-    /// 0 = off) every `ramp_passes` passes.
-    pub ramp_percent: u32,
-    pub ramp_passes: usize,
-    /// How many times Listen goes through the selected measures before it stops.
-    pub passes: Passes,
+    /// What the Score tab practises with, and what the Rudiments tab does: each has its own.
+    pub score: PracticeOpts,
+    pub rudiments: PracticeOpts,
+    /// The volume of the free metronome's click.
+    pub metro_volume: f32,
     /// Keep the screen awake (and the computer from sleeping) while the program is open.
     pub keep_awake: bool,
     pub click_audio: bool,
-    pub click_volume: f32,
     pub click_midi: bool,
     pub click_note: u8,
     pub click_channel: u8,
@@ -64,7 +56,6 @@ pub struct Config {
     /// decision scales with it (127 for a pedal that uses the full range).
     pub hihat_cc_max: u8,
     pub keyboard_input: bool,
-    pub zoom: f32,
     pub expand_repeats: bool,
     /// Scores opened before, most recent first (absolute paths).
     pub recent_files: Vec<String>,
@@ -73,10 +64,6 @@ pub struct Config {
     pub layouts: Vec<(String, RowLayout)>,
     /// Sound output device by name; empty = the system default.
     pub audio_output: String,
-    /// Bars per row of the score; 0 = as many as fit.
-    pub bars_per_row: usize,
-    /// Position of a bar that must start a row; 0 = none.
-    pub layout_align_bar: usize,
     /// Volume of single instruments in Listen (1.0 = as rendered; absent = 1.0).
     pub lane_gain: BTreeMap<Lane, f32>,
     pub lane_mute: BTreeSet<Lane>,
@@ -110,6 +97,48 @@ pub struct Config {
     pub trigger_enabled: bool,
     pub trigger_first: Lane,
     pub trigger_second: Lane,
+}
+
+/// The settings of one way of practising (a score, or a rudiment).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PracticeOpts {
+    /// Whether the click sounds in a take and in Listen.
+    pub click: bool,
+    pub click_volume: f32,
+    pub count_in_bars: u32,
+    /// Listen starts with the count-in too (a take always does).
+    pub listen_count_in: bool,
+    /// How many times Listen goes through the selected measures before it stops.
+    pub passes: Passes,
+    /// Listen with the loop on raises the tempo by `ramp_percent` (points of the written tempo,
+    /// 0 = off) every `ramp_passes` passes.
+    pub ramp_percent: u32,
+    pub ramp_passes: usize,
+    pub zoom: f32,
+    /// Bars per row of the score; 0 = as many as fit.
+    pub bars_per_row: usize,
+    /// Position of a bar that must start a row; 0 = none.
+    pub layout_align_bar: usize,
+    /// A bar that ends with a pause is the last of its row.
+    pub break_at_pause: bool,
+}
+
+impl Default for PracticeOpts {
+    fn default() -> Self {
+        PracticeOpts {
+            click: true,
+            click_volume: 0.5,
+            count_in_bars: 1,
+            listen_count_in: true,
+            passes: Passes::ONCE,
+            ramp_percent: 0,
+            ramp_passes: 2,
+            zoom: 1.0,
+            bars_per_row: 0,
+            layout_align_bar: 0,
+            break_at_pause: true,
+        }
+    }
 }
 
 /// How many scores the welcome panel remembers.
@@ -149,16 +178,11 @@ impl Default for Config {
             latency_engine: 0,
             sync_display: true,
             tol: Tolerances::default(),
-            metronome_during_take: true,
-            count_in_bars: 1,
-            listen_count_in: true,
-            break_at_pause: true,
-            ramp_percent: 0,
-            ramp_passes: 2,
-            passes: Passes::ONCE,
+            score: PracticeOpts::default(),
+            rudiments: PracticeOpts::default(),
+            metro_volume: 0.5,
             keep_awake: true,
             click_audio: true,
-            click_volume: 0.5,
             click_midi: false,
             click_note: 76,
             click_channel: 10,
@@ -172,13 +196,10 @@ impl Default for Config {
             note_map: NoteMap::roland_v31(),
             hihat_cc_max: 127,
             keyboard_input: false,
-            zoom: 1.0,
             expand_repeats: true,
             recent_files: Vec::new(),
             layouts: Vec::new(),
             audio_output: String::new(),
-            bars_per_row: 0,
-            layout_align_bar: 0,
             lane_gain: BTreeMap::new(),
             lane_mute: BTreeSet::new(),
             metro_bpm: 100.0,
@@ -703,16 +724,16 @@ const KEYS: &[Key] = &[
     key!("perfect_ms", c.tol.perfect_ms, within(limits::PERFECT_MS)),
     key!("good_ms", c.tol.good_ms, within(limits::GOOD_MS)),
     key!("window_ms", c.tol.window_ms, within(limits::WINDOW_MS)),
-    key!("metronome_during_take", c.metronome_during_take, Flag),
-    key!("count_in_bars", c.count_in_bars, within(limits::COUNT_IN_BARS)),
-    key!("listen_count_in", c.listen_count_in, Flag),
-    key!("break_at_pause", c.break_at_pause, Flag),
-    key!("ramp_percent", c.ramp_percent, within(limits::RAMP_PERCENT)),
-    key!("ramp_passes", c.ramp_passes, within(limits::RAMP_PASSES)),
-    key!("passes", c.passes, PassesName),
+    key!("metronome_during_take", c.score.click, Flag),
+    key!("count_in_bars", c.score.count_in_bars, within(limits::COUNT_IN_BARS)),
+    key!("listen_count_in", c.score.listen_count_in, Flag),
+    key!("break_at_pause", c.score.break_at_pause, Flag),
+    key!("ramp_percent", c.score.ramp_percent, within(limits::RAMP_PERCENT)),
+    key!("ramp_passes", c.score.ramp_passes, within(limits::RAMP_PASSES)),
+    key!("passes", c.score.passes, PassesName),
     key!("keep_awake", c.keep_awake, Flag),
     key!("click_audio", c.click_audio, Flag),
-    key!("click_volume", c.click_volume, within(limits::CLICK_VOLUME)),
+    key!("click_volume", c.score.click_volume, within(limits::CLICK_VOLUME)),
     key!("click_midi", c.click_midi, Flag),
     key!("click_note", c.click_note, number(0, 127)),
     key!("click_channel", c.click_channel, number(1, 16)),
@@ -725,11 +746,11 @@ const KEYS: &[Key] = &[
     key!("playback_channel", c.playback_channel, number(1, 16)),
     key!("hihat_cc_max", c.hihat_cc_max, number(1, 127)),
     key!("keyboard_input", c.keyboard_input, Flag),
-    key!("zoom", c.zoom, within(limits::ZOOM)),
+    key!("zoom", c.score.zoom, within(limits::ZOOM)),
     key!("expand_repeats", c.expand_repeats, Flag),
     key!("audio_output", c.audio_output, Text),
-    key!("bars_per_row", c.bars_per_row, within(limits::BARS_PER_ROW)),
-    key!("layout_align_bar", c.layout_align_bar, number(0, 9999)),
+    key!("bars_per_row", c.score.bars_per_row, within(limits::BARS_PER_ROW)),
+    key!("layout_align_bar", c.score.layout_align_bar, number(0, 9999)),
     key!("metro_bpm", c.metro_bpm, within(limits::METRO_BPM)),
     key!("metro_beats", c.metro_beats, number(1, 12)),
     key!("metro_sub", c.metro_sub, SubdivisionName),
@@ -745,6 +766,35 @@ const KEYS: &[Key] = &[
     key!("rudiment_repeats", c.rudiment_repeats, number(1, MAX_REPEATS)),
     key!("rudiment_nard_only", c.rudiment_nard_only, Flag),
     key!("rudiment_ladder", c.rudiment_ladder, Flag),
+    key!("rudiment_click", c.rudiments.click, Flag),
+    key!("rudiment_count_in_bars", c.rudiments.count_in_bars, within(limits::COUNT_IN_BARS)),
+    key!("rudiment_listen_count_in", c.rudiments.listen_count_in, Flag),
+    key!("rudiment_break_at_pause", c.rudiments.break_at_pause, Flag),
+    key!("rudiment_ramp_percent", c.rudiments.ramp_percent, within(limits::RAMP_PERCENT)),
+    key!("rudiment_ramp_passes", c.rudiments.ramp_passes, within(limits::RAMP_PASSES)),
+    key!("rudiment_passes", c.rudiments.passes, PassesName),
+    key!("rudiment_click_volume", c.rudiments.click_volume, within(limits::CLICK_VOLUME)),
+    key!("rudiment_zoom", c.rudiments.zoom, within(limits::ZOOM)),
+    key!("rudiment_bars_per_row", c.rudiments.bars_per_row, within(limits::BARS_PER_ROW)),
+    key!("rudiment_layout_align_bar", c.rudiments.layout_align_bar, number(0, 9999)),
+    key!("metro_volume", c.metro_volume, within(limits::CLICK_VOLUME)),
+];
+
+/// Settings that used to be shared: a file written before has only the first of each pair, and the
+/// second takes its value.
+const SPLIT_KEYS: &[(&str, &str)] = &[
+    ("metronome_during_take", "rudiment_click"),
+    ("count_in_bars", "rudiment_count_in_bars"),
+    ("listen_count_in", "rudiment_listen_count_in"),
+    ("break_at_pause", "rudiment_break_at_pause"),
+    ("ramp_percent", "rudiment_ramp_percent"),
+    ("ramp_passes", "rudiment_ramp_passes"),
+    ("passes", "rudiment_passes"),
+    ("click_volume", "rudiment_click_volume"),
+    ("zoom", "rudiment_zoom"),
+    ("bars_per_row", "rudiment_bars_per_row"),
+    ("layout_align_bar", "rudiment_layout_align_bar"),
+    ("click_volume", "metro_volume"),
 ];
 
 /// Writes `bytes` to `path` whole or not at all: they go to a file beside it (`<name>.tmp`) that is
@@ -995,6 +1045,7 @@ impl Config {
         let mut c = Config::default();
         let mut map_seen = false;
         let mut map = NoteMap::empty();
+        let mut seen: BTreeSet<&str> = BTreeSet::new();
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -1005,6 +1056,7 @@ impl Config {
             let b = |d: bool| v.parse::<bool>().unwrap_or(d);
             if let Some(key) = KEYS.iter().find(|key| key.name == k) {
                 (key.read)(&mut c, v);
+                seen.insert(key.name);
                 continue;
             }
             match k {
@@ -1057,6 +1109,15 @@ impl Config {
         }
         if map_seen {
             c.note_map = map;
+        }
+        let key = |name: &str| KEYS.iter().find(|k| k.name == name);
+        for (old, new) in SPLIT_KEYS {
+            if seen.contains(old) && !seen.contains(new) {
+                if let (Some(from), Some(to)) = (key(old), key(new)) {
+                    let value = (from.write)(&c);
+                    (to.read)(&mut c, &value);
+                }
+            }
         }
         c
     }

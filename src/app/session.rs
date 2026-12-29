@@ -138,25 +138,27 @@ impl DrumApp {
     /// Copies the settings that can change while sound is playing into the
     /// controls the sound threads read.
     pub(super) fn sync_control(&mut self) {
+        let o = self.opts();
+        let (click, passes, click_volume) = (o.click, o.passes, o.click_volume);
         let c = self.playback.control();
-        c.set_notes(self.playback.notes());
-        c.set_click(self.cfg.metronome_during_take);
-        c.set_passes(self.cfg.passes);
+        c.set_notes(self.practice.notes);
+        c.set_click(click);
+        c.set_passes(passes);
         c.set_volume(self.cfg.playback_volume);
-        c.set_click_volume(self.cfg.click_volume);
+        c.set_click_volume(click_volume);
         for lane in Lane::ALL {
             c.set_lane_gain(lane, self.cfg.effective_gain(self.playback.solo(), lane));
         }
         // The clicks of a take follow the click switch and volume, and are one pass whatever `passes` says.
         let t = self.playback.take_control();
-        t.set_click(self.cfg.metronome_during_take);
-        t.set_click_volume(self.cfg.click_volume);
+        t.set_click(click);
+        t.set_click_volume(click_volume);
         t.set_passes(Passes::ONCE);
         // The free metronome always clicks and goes on until stopped.
         let m = self.metro_run.control();
         m.set_click(true);
         m.set_passes(Passes::Unlimited);
-        m.set_click_volume(self.cfg.click_volume);
+        m.set_click_volume(self.cfg.metro_volume);
         // An instrument played from the mixer sounds at its own gain even when muted there.
         let a = self.playback.audition_control();
         a.set_volume(self.cfg.playback_volume);
@@ -181,7 +183,7 @@ impl DrumApp {
         let scale = self.practice.tempo.scale(written);
         let bpm = written * scale;
         let beat_sec = Seconds(60.0 / bpm * m0.beat_q().0);
-        let count_in_beats = if count_in { self.cfg.count_in_bars * m0.beats } else { 0 };
+        let count_in_beats = if count_in { self.opts().count_in_bars * m0.beats } else { 0 };
         let lead = 0.5;
         let zero = Instant::now() + Duration::from_secs_f64(lead + count_in_beats as f64 * beat_sec.0);
         let t0 = score.tempo.q_to_sec(m0.start_q, scale);
@@ -201,7 +203,7 @@ impl DrumApp {
     /// Starts a recording: the first of as many takes, one after the other, as `passes` says.
     pub(super) fn start_take(&mut self) {
         self.stop_all_sound();
-        self.practice.run = Some(Run::new(self.cfg.passes));
+        self.practice.run = Some(Run::new(self.opts().passes));
         self.begin_take();
         if !self.take_running() {
             self.practice.run = None;
@@ -276,7 +278,7 @@ impl DrumApp {
 
     /// The tempo ramp of Listen: `ramp_percent` points of the written tempo every `ramp_passes` passes.
     pub(super) fn listen_ramp(&self) -> Ramp {
-        let c = &self.cfg;
+        let c = self.opts();
         // The tempo as per cent of the written one, whatever unit it is set in.
         let percent = self.practice_scale() * 100.0;
         if c.ramp_percent == 0 || percent <= 0.0 {
@@ -288,7 +290,7 @@ impl DrumApp {
     /// Plays the selected measures at the chosen tempo, with the count-in and
     /// click a take would have, so the drummer can hear them first.
     pub(super) fn start_listen(&mut self) {
-        self.begin_listen(if self.cfg.listen_count_in { CountIn::With } else { CountIn::Without });
+        self.begin_listen(if self.opts().listen_count_in { CountIn::With } else { CountIn::Without });
     }
 
     pub(super) fn begin_listen(&mut self, count_in: CountIn) {
@@ -360,7 +362,7 @@ impl DrumApp {
             return;
         }
         if polled.finished {
-            self.view.status = match self.cfg.passes {
+            self.view.status = match self.opts().passes {
                 Passes::Count(n) if n > 1 => format!("Listen finished: {n} passes"),
                 _ => "Listen finished".to_string(),
             };
@@ -561,7 +563,7 @@ impl DrumApp {
         // Its own switches: the calibration clicks must sound whatever the click switch says.
         // The calibration measures the whole delay, so its MIDI click is not moved.
         let control = SoundSwitches::new();
-        control.set_click_volume(self.cfg.click_volume);
+        control.set_click_volume(self.opts().click_volume);
         let opts = self.calibration_options();
         let player = Player::start(zero, cues, beats.last().map_or(0.0, |last| last + beat), opts, control);
         self.calibration = Some(Calibration { zero, beats, hits: Vec::new(), clicks: player });
@@ -696,7 +698,6 @@ mod tests {
             click_audio: false,
             click_midi: false,
             midi_out_port: "V31".into(),
-            count_in_bars: 1,
             ..Config::default()
         };
         let mut app = DrumApp::with_config(cfg);

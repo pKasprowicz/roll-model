@@ -129,35 +129,35 @@ fn mixer_strips_control_groups_of_instruments() {
 #[test]
 fn volume_encoders_move_in_small_steps_within_range() {
     let mut app = DrumApp::with_config(Config::default());
-    app.cfg.click_volume = 0.5;
+    app.cfg.score.click_volume = 0.5;
     app.apply_command(Command::Turn(Action::ClickVolume, 3));
-    assert_eq!(app.cfg.click_volume, 0.56);
+    assert_eq!(app.cfg.score.click_volume, 0.56);
     app.apply_command(Command::Turn(Action::ClickVolume, 1000));
-    assert_eq!(app.cfg.click_volume, 1.0);
+    assert_eq!(app.cfg.score.click_volume, 1.0);
     app.apply_command(Command::Set(Action::MusicVolume, 0.25));
     assert_eq!(app.cfg.playback_volume, 0.25);
-    app.cfg.count_in_bars = 0;
+    app.cfg.score.count_in_bars = 0;
     app.apply_command(Command::Turn(Action::CountIn, 5));
-    assert_eq!(app.cfg.count_in_bars, 1, "one step at a time");
+    assert_eq!(app.cfg.score.count_in_bars, 1, "one step at a time");
     app.apply_command(Command::Turn(Action::CountIn, 50));
     app.apply_command(Command::Turn(Action::CountIn, 50));
-    assert_eq!(app.cfg.count_in_bars, 2);
+    assert_eq!(app.cfg.score.count_in_bars, 2);
     app.apply_command(Command::Turn(Action::BarsPerRow, 1));
-    assert_eq!(app.cfg.bars_per_row, 1);
+    assert_eq!(app.cfg.score.bars_per_row, 1);
     app.apply_command(Command::Set(Action::BarsPerRow, 1.0));
-    assert_eq!(app.cfg.bars_per_row, 8);
+    assert_eq!(app.cfg.score.bars_per_row, 8);
 }
 
 #[test]
 fn switches_and_tabs() {
     let mut app = app_with_score();
-    let click = app.cfg.metronome_during_take;
+    let click = app.cfg.score.click;
     app.apply_command(Command::Press(Action::Click));
-    assert_eq!(app.cfg.metronome_during_take, !click);
-    assert!(app.playback.notes() && !app.cfg.passes.is_repeating());
+    assert_eq!(app.cfg.score.click, !click);
+    assert!(app.practice.notes && !app.cfg.score.passes.is_repeating());
     app.apply_command(Command::Press(Action::Loop));
     app.apply_command(Command::Press(Action::Notes));
-    assert!(!app.playback.notes() && app.cfg.passes.is_repeating());
+    assert!(!app.practice.notes && app.cfg.score.passes.is_repeating());
     let s = app.controller_state();
     assert!(s.looping && !s.notes && !s.record && !s.listen && !s.metronome);
 
@@ -278,10 +278,10 @@ fn the_keys_and_the_controller_buttons_follow_the_same_rules() {
     press_key(&mut app, egui::Key::R);
     assert!(app.take_running());
     // The modes cannot be changed while the take records, by key or by button.
-    let passes = app.cfg.passes;
+    let passes = app.cfg.score.passes;
     press_key(&mut app, egui::Key::M);
     app.apply_command(Command::Press(Action::Loop));
-    assert!(!app.metro_run.is_running() && app.cfg.passes == passes);
+    assert!(!app.metro_run.is_running() && app.cfg.score.passes == passes);
     assert!(app.take_running());
     press_key(&mut app, egui::Key::R);
     assert!(!app.take_running(), "R stops the recording like the Record button");
@@ -291,9 +291,9 @@ fn the_keys_and_the_controller_buttons_follow_the_same_rules() {
     assert!(app.take_running());
     press_key(&mut app, egui::Key::Escape);
     assert!(!app.take_running());
-    let click = app.cfg.metronome_during_take;
+    let click = app.cfg.score.click;
     press_key(&mut app, egui::Key::K);
-    assert_eq!(app.cfg.metronome_during_take, !click);
+    assert_eq!(app.cfg.score.click, !click);
 }
 
 #[test]
@@ -311,9 +311,9 @@ fn a_locked_change_says_so_once_and_changes_nothing() {
     assert_eq!(app.practice.tempo, tempo);
     assert_eq!(app.view.status, "Locked while a take is recording.");
     // What is not a change of tempo, range or score is not locked.
-    let volume = app.cfg.click_volume;
+    let volume = app.cfg.score.click_volume;
     app.apply_command(Command::Turn(Action::ClickVolume, -5));
-    assert!(app.cfg.click_volume < volume, "the volume still moves");
+    assert!(app.cfg.score.click_volume < volume, "the volume still moves");
 }
 
 #[test]
@@ -340,7 +340,7 @@ fn loop_worst_bar_and_discard_need_a_take() {
     let mut app = app_with_score();
     app.apply_command(Command::Press(Action::LoopWorstBar));
     assert_eq!(app.view.status, "Record a take first.");
-    assert!(!app.cfg.passes.is_repeating());
+    assert!(!app.cfg.score.passes.is_repeating());
     app.apply_command(Command::Press(Action::DiscardTake));
     let mut closed = DrumApp::with_config(Config::default());
     closed.apply_command(Command::Press(Action::Record));
@@ -387,45 +387,45 @@ fn the_controller_page_draws_with_and_without_a_controller() {
 #[test]
 fn a_run_has_a_count_in_only_when_asked_for() {
     let mut app = app_with_score();
-    app.cfg.count_in_bars = 1;
+    app.cfg.score.count_in_bars = 1;
     let beats = app.practice.score.as_ref().unwrap().measures()[0].beats;
     assert_eq!(app.plan_run(true).unwrap().count_in_beats, beats);
     assert_eq!(app.plan_run(false).unwrap().count_in_beats, 0, "this is what Listen asks for when its count-in is off");
-    assert!(app.cfg.listen_count_in, "Listen has one by default");
+    assert!(app.cfg.score.listen_count_in, "Listen has one by default");
 }
 
 #[test]
 fn the_passes_are_stepped_and_set_by_the_controller_and_follow_the_recording_lock() {
     use crate::config::Passes;
     let mut app = app_with_score();
-    assert_eq!(app.cfg.passes, Passes::ONCE);
+    assert_eq!(app.cfg.score.passes, Passes::ONCE);
     app.apply_command(Command::Turn(Action::Passes, 2));
-    assert_eq!(app.cfg.passes, Passes::Count(3));
+    assert_eq!(app.cfg.score.passes, Passes::Count(3));
     assert_eq!(app.view.status, "3 passes");
     app.apply_command(Command::Turn(Action::Passes, -10));
-    assert_eq!(app.cfg.passes, Passes::ONCE, "it stops at one");
+    assert_eq!(app.cfg.score.passes, Passes::ONCE, "it stops at one");
     app.apply_command(Command::Set(Action::Passes, 1.0));
-    assert_eq!(app.cfg.passes, Passes::Unlimited, "the top of a fader is unlimited");
+    assert_eq!(app.cfg.score.passes, Passes::Unlimited, "the top of a fader is unlimited");
     assert_eq!(app.view.status, "unlimited passes");
     assert_eq!(app.controller_state().level(Action::Passes), Some(1.0));
     app.apply_command(Command::Set(Action::Passes, 0.0));
-    assert_eq!(app.cfg.passes, Passes::ONCE);
+    assert_eq!(app.cfg.score.passes, Passes::ONCE);
     assert_eq!(app.controller_state().level(Action::Passes), Some(0.0));
     app.apply_command(Command::Turn(Action::Passes, 1));
     assert_eq!(app.controller_state().level(Action::Passes), Some(1.0 / Passes::MAX as f32));
     // The loop button goes between one pass and unlimited (from more than one, it goes back to one).
-    app.cfg.passes = Passes::ONCE;
+    app.cfg.score.passes = Passes::ONCE;
     app.apply_command(Command::Press(Action::Loop));
-    assert_eq!(app.cfg.passes, Passes::Unlimited);
+    assert_eq!(app.cfg.score.passes, Passes::Unlimited);
     app.apply_command(Command::Press(Action::Loop));
-    assert_eq!(app.cfg.passes, Passes::ONCE);
+    assert_eq!(app.cfg.score.passes, Passes::ONCE);
     // A recording locks the count like the other settings of the run.
     app.cfg.click_midi = false;
     press_key(&mut app, egui::Key::R);
     assert!(app.take_running());
     app.apply_command(Command::Turn(Action::Passes, 3));
     app.apply_command(Command::Set(Action::Passes, 1.0));
-    assert_eq!(app.cfg.passes, Passes::ONCE);
+    assert_eq!(app.cfg.score.passes, Passes::ONCE);
 }
 
 #[test]
@@ -434,8 +434,8 @@ fn a_take_has_its_clicks_on_a_player_of_its_own_that_goes_once_whatever_the_pass
     let mut app = app_with_score();
     app.cfg.click_audio = false;
     app.cfg.click_midi = false;
-    app.cfg.passes = Passes::Count(3);
-    app.cfg.metronome_during_take = true;
+    app.cfg.score.passes = Passes::Count(3);
+    app.cfg.score.click = true;
     press_key(&mut app, egui::Key::R);
     assert!(app.take_running());
     assert!(app.take_clicks.is_some(), "the count-in and clicks are being played");
@@ -444,7 +444,7 @@ fn a_take_has_its_clicks_on_a_player_of_its_own_that_goes_once_whatever_the_pass
     assert!(control.click());
     // The click switch follows the setting, while the take records.
     press_key(&mut app, egui::Key::K);
-    assert!(!app.cfg.metronome_during_take);
+    assert!(!app.cfg.score.click);
     app.sync_control();
     assert!(!app.playback.take_control().click());
     press_key(&mut app, egui::Key::Escape);
@@ -465,7 +465,7 @@ fn a_recording_of_three_passes_is_three_takes_one_after_the_other_and_one_line_a
     let mut app = app_with_score();
     app.cfg.click_audio = false;
     app.cfg.click_midi = false;
-    app.cfg.passes = Passes::Count(3);
+    app.cfg.score.passes = Passes::Count(3);
     press_key(&mut app, egui::Key::R);
     assert!(app.take_running() && app.view.status.contains("pass 1 of 3"), "{}", app.view.status);
     finish_pass(&mut app);
@@ -487,7 +487,7 @@ fn stopping_a_recording_of_several_passes_ends_the_run_and_says_how_far_it_got()
     let mut app = app_with_score();
     app.cfg.click_audio = false;
     app.cfg.click_midi = false;
-    app.cfg.passes = Passes::Count(4);
+    app.cfg.score.passes = Passes::Count(4);
     press_key(&mut app, egui::Key::R);
     finish_pass(&mut app);
     finish_pass(&mut app);
@@ -557,4 +557,18 @@ fn the_results_tab_draws_a_graded_take_with_its_buttons_under_the_rating() {
         });
     }
     assert!(app.take_report().is_some());
+}
+
+#[test]
+fn the_click_controls_change_the_settings_of_the_tab_that_is_open() {
+    let mut app = DrumApp::with_config(Config::default());
+    app.show_tab(Tab::Rudiments);
+    app.press(Action::Click);
+    app.turn(Action::CountIn, 1);
+    assert!(!app.cfg.rudiments.click && app.cfg.score.click, "the rudiment's click, not the score's");
+    assert_eq!((app.cfg.rudiments.count_in_bars, app.cfg.score.count_in_bars), (2, 1));
+    app.show_tab(Tab::Metronome);
+    app.set(Action::ClickVolume, 1.0);
+    assert_eq!(app.cfg.metro_volume, 1.0);
+    assert_eq!((app.cfg.score.click_volume, app.cfg.rudiments.click_volume), (0.5, 0.5), "the metronome has its own volume");
 }

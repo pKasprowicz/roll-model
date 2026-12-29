@@ -56,8 +56,6 @@ pub(super) struct Playback {
     /// Set while the playhead runs; the player may outlive it while the last notes ring.
     listen: Option<Listen>,
     player: Option<Player>,
-    /// Live switches of Listen (the click switch is `cfg.metronome_during_take`).
-    notes: bool,
     /// Range and tempo changed while listening, and since when: restarts once it settles.
     restart: Debounce<ListenKey>,
     /// Shared with the sound threads of Listen and of takes.
@@ -76,7 +74,6 @@ impl Playback {
         Playback {
             listen: None,
             player: None,
-            notes: true,
             restart: Debounce::default(),
             control: SoundSwitches::new(),
             solo: BTreeSet::new(),
@@ -92,14 +89,6 @@ impl Playback {
 
     pub(super) fn is_listening(&self) -> bool {
         self.listen.is_some()
-    }
-
-    pub(super) fn notes(&self) -> bool {
-        self.notes
-    }
-
-    pub(super) fn toggle_notes(&mut self) {
-        self.notes = !self.notes;
     }
 
     /// The switches the sound threads of Listen and of takes read.
@@ -270,11 +259,8 @@ mod tests {
     }
 
     #[test]
-    fn the_switches_and_the_solo_set_are_kept_here() {
+    fn the_solo_set_is_kept_here() {
         let mut p = Playback::new();
-        assert!(p.notes());
-        p.toggle_notes();
-        assert!(!p.notes());
         p.set_soloed(Lane::Ride, true);
         assert!(p.is_soloed(Lane::Ride) && !p.is_soloed(Lane::Kick));
         p.clear_solo();

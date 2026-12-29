@@ -35,9 +35,9 @@ fn every_key_is_written_once_and_read_back() {
     }
     let mut c = Config::default();
     (KEYS.iter().find(|k| k.name == "zoom").unwrap().read)(&mut c, "9");
-    assert_eq!(c.zoom, limits::ZOOM.hi, "a number is kept in its range");
+    assert_eq!(c.score.zoom, limits::ZOOM.hi, "a number is kept in its range");
     (KEYS.iter().find(|k| k.name == "zoom").unwrap().read)(&mut c, "nan");
-    assert_eq!(c.zoom, limits::ZOOM.hi, "and a bad one changes nothing");
+    assert_eq!(c.score.zoom, limits::ZOOM.hi, "and a bad one changes nothing");
 }
 
 #[test]
@@ -47,12 +47,18 @@ fn roundtrip() {
         latency_engine: 2,
         sync_display: false,
         midi_in_port: "Roland V31 MIDI 1".into(),
-        metronome_during_take: false,
-        count_in_bars: 2,
-        listen_count_in: false,
-        break_at_pause: false,
-        ramp_percent: 5,
-        ramp_passes: 3,
+        score: PracticeOpts {
+            click: false,
+            count_in_bars: 2,
+            listen_count_in: false,
+            break_at_pause: false,
+            ramp_percent: 5,
+            ramp_passes: 3,
+            bars_per_row: 4,
+            layout_align_bar: 5,
+            ..Default::default()
+        },
+        rudiments: PracticeOpts { click_volume: 0.25, zoom: 2.0, ..Default::default() },
         metro_ramp_bpm: 4,
         metro_ramp_bars: 8,
         playback_audio: false,
@@ -60,8 +66,6 @@ fn roundtrip() {
         playback_midi: true,
         playback_channel: 1,
         audio_output: "Speakers (USB Audio)".into(),
-        bars_per_row: 4,
-        layout_align_bar: 5,
         metro_bpm: 133.5,
         metro_beats: 7,
         metro_sub: Subdivision::Triplets,
@@ -170,7 +174,7 @@ fn mixer_layout_and_metronome_settings_are_clamped_and_default_when_missing() {
         "bars_per_row = 99\nlayout_align_bar = 1000000\nmetro_bpm = 5\nmetro_beats = 0\nmetro_sub = 9\n\
          gain.Ride = 9\ngain.Snare = abc\ngain.Nope = 1\nmute.Kick = true\nmute.Snare = maybe\naudio_output =\n",
     );
-    assert_eq!((c.bars_per_row, c.layout_align_bar), (limits::BARS_PER_ROW.hi, 9999));
+    assert_eq!((c.score.bars_per_row, c.score.layout_align_bar), (limits::BARS_PER_ROW.hi, 9999));
     assert_eq!((c.metro_bpm, c.metro_beats, c.metro_sub), (20.0, 1, Subdivision::None), "an unknown subdivision keeps the default");
     assert_eq!(c.gain_of(Lane::Ride), MAX_LANE_GAIN);
     assert_eq!(c.gain_of(Lane::Snare), 1.0, "an unreadable gain keeps the default");
@@ -178,7 +182,7 @@ fn mixer_layout_and_metronome_settings_are_clamped_and_default_when_missing() {
     assert_eq!(c.audio_output, "", "an empty device name means the system default");
     // A settings file from before these existed loads with the defaults.
     let old = Config::from_text("latency_ms = 5\n");
-    assert_eq!((old.bars_per_row, old.layout_align_bar, old.metro_bpm, old.metro_beats), (0, 0, 100.0, 4));
+    assert_eq!((old.score.bars_per_row, old.score.layout_align_bar, old.metro_bpm, old.metro_beats), (0, 0, 100.0, 4));
     assert!(old.lane_gain.is_empty() && old.lane_mute.is_empty() && old.audio_output.is_empty());
     assert_eq!(
         (old.controller_preset.as_str(), old.controller_port.as_str()),
@@ -334,7 +338,7 @@ fn the_setting_of_the_removed_metronome_preview_is_ignored_in_an_old_file() {
 
 #[test]
 fn the_number_of_passes_steps_from_one_to_unlimited_and_is_stored_by_name() {
-    assert_eq!(Config::default().passes, Passes::ONCE);
+    assert_eq!(Config::default().score.passes, Passes::ONCE);
     assert!(!Passes::ONCE.is_repeating() && Passes::Count(2).is_repeating() && Passes::Unlimited.is_repeating());
     // The pass after the one with this index.
     assert!(!Passes::ONCE.more_after(0));
@@ -355,12 +359,12 @@ fn the_number_of_passes_steps_from_one_to_unlimited_and_is_stored_by_name() {
     assert_eq!(Passes::new(1000), Passes::Count(Passes::MAX));
     // In the file: the number or the word; nonsense keeps the default.
     for (passes, text) in [(Passes::Count(4), "passes = 4"), (Passes::Unlimited, "passes = unlimited")] {
-        let c = Config { passes, ..Config::default() };
+        let c = Config { score: PracticeOpts { passes, ..Default::default() }, ..Config::default() };
         assert!(c.to_text().contains(text), "{}", c.to_text());
-        assert_eq!(Config::from_text(&c.to_text()).passes, passes);
+        assert_eq!(Config::from_text(&c.to_text()).score.passes, passes);
     }
-    assert_eq!(Config::from_text("passes = many\n").passes, Passes::ONCE);
-    assert_eq!(Config::from_text("passes = 500\n").passes, Passes::Count(Passes::MAX));
+    assert_eq!(Config::from_text("passes = many\n").score.passes, Passes::ONCE);
+    assert_eq!(Config::from_text("passes = 500\n").score.passes, Passes::Count(Passes::MAX));
 }
 
 #[test]
@@ -370,4 +374,20 @@ fn keeping_the_screen_awake_is_on_by_default_and_a_file_without_it_keeps_it_on()
     let off = Config { keep_awake: false, ..Config::default() };
     assert!(off.to_text().contains("keep_awake = false"));
     assert!(!Config::from_text(&off.to_text()).keep_awake);
+}
+
+#[test]
+fn each_tab_has_its_own_practice_settings_and_an_older_file_gives_both_the_shared_ones() {
+    let old = Config::from_text("count_in_bars = 2\nmetronome_during_take = false\nclick_volume = 0.8\nzoom = 1.5\n");
+    assert_eq!(old.score, old.rudiments, "both start from what was shared");
+    assert_eq!((old.rudiments.count_in_bars, old.rudiments.click, old.rudiments.zoom), (2, false, 1.5));
+    assert_eq!(old.metro_volume, 0.8);
+
+    let mut c = old.clone();
+    c.rudiments.count_in_bars = 0;
+    c.rudiments.passes = Passes::Unlimited;
+    c.metro_volume = 0.2;
+    let read = Config::from_text(&c.to_text());
+    assert_eq!((read.score.count_in_bars, read.rudiments.count_in_bars), (2, 0), "they stay apart in the file");
+    assert_eq!(read, c);
 }

@@ -566,7 +566,7 @@ mod tests {
         let mut app = on_rudiments();
         app.select_rudiment(16);
         app.cfg.rudiment_repeats = 4;
-        app.cfg.count_in_bars = 0;
+        app.cfg.rudiments.count_in_bars = 0;
         app.ensure_rudiment();
         // Play it perfectly on the snare, the left hand a little softer (silently: no click).
         app.cfg.click_audio = false;

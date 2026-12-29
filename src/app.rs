@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use egui::RichText;
 
-use crate::config::{Config, Paths, RowLayout};
+use crate::config::{Config, Paths, PracticeOpts, RowLayout};
 use crate::controller::Action;
 use crate::drums::Lane;
 use crate::import::load_score;
@@ -84,6 +84,9 @@ struct Practice {
     run: Option<take::Run>,
     takes_started: usize,
     history: Vec<TakeSummary>,
+    /// Whether Listen plays the notes, and whether the score follows the playhead.
+    notes: bool,
+    follow: bool,
 }
 
 impl Practice {
@@ -100,6 +103,8 @@ impl Practice {
             run: None,
             takes_started: 0,
             history: Vec::new(),
+            notes: true,
+            follow: true,
         }
     }
 }
@@ -171,8 +176,6 @@ pub struct DrumApp {
     settings_dirty_since: Option<Instant>,
     /// Files over this many bytes are read on another thread, so the window does not freeze.
     background_bytes: u64,
-
-    follow: bool,
 
     midi: MidiState,
 
@@ -257,7 +260,6 @@ impl DrumApp {
             loading: None,
             settings_dirty_since: None,
             background_bytes: 1 << 20,
-            follow: true,
             midi: MidiState::new(),
             take_clicks: None,
             calibration: None,
@@ -407,14 +409,42 @@ impl DrumApp {
     /// Puts the row layout kept for the score on screen. A score never laid out keeps what is set.
     fn restore_layout(&mut self) {
         let Some(layout) = self.score_key().and_then(|k| self.cfg.layout_of(&k)) else { return };
-        self.cfg.bars_per_row = layout.bars_per_row;
-        self.cfg.layout_align_bar = layout.align_bar;
+        self.cfg.score.bars_per_row = layout.bars_per_row;
+        self.cfg.score.layout_align_bar = layout.align_bar;
     }
 
     /// Keeps the row layout on screen for the score, after the user changed it.
     fn keep_layout(&mut self) {
+        if self.source != Source::Score {
+            return; // a rudiment's layout is its own setting, not the file's
+        }
         if let Some(key) = self.score_key() {
-            self.cfg.remember_layout(&key, RowLayout { bars_per_row: self.cfg.bars_per_row, align_bar: self.cfg.layout_align_bar });
+            let o = &self.cfg.score;
+            self.cfg.remember_layout(&key, RowLayout { bars_per_row: o.bars_per_row, align_bar: o.layout_align_bar });
+        }
+    }
+
+    /// The settings of the practice at hand: the Score tab's or the Rudiments tab's.
+    fn opts(&self) -> &PracticeOpts {
+        match self.source {
+            Source::Score => &self.cfg.score,
+            Source::Rudiments => &self.cfg.rudiments,
+        }
+    }
+
+    fn opts_mut(&mut self) -> &mut PracticeOpts {
+        match self.source {
+            Source::Score => &mut self.cfg.score,
+            Source::Rudiments => &mut self.cfg.rudiments,
+        }
+    }
+
+    /// The volume the click controls change: the metronome's own while its tab is open.
+    fn click_volume_mut(&mut self) -> &mut f32 {
+        if self.view.tab == Tab::Metronome {
+            &mut self.cfg.metro_volume
+        } else {
+            &mut self.opts_mut().click_volume
         }
     }
 
@@ -672,18 +702,18 @@ mod tests {
     fn a_score_gets_its_row_layout_back_when_it_is_opened_again() {
         let mut app = DrumApp::with_config(Config::default());
         app.open_file(&sample());
-        assert_eq!((app.cfg.bars_per_row, app.cfg.layout_align_bar), (0, 0), "a score never laid out keeps what is set");
-        app.cfg.bars_per_row = 3;
-        app.cfg.layout_align_bar = 2;
+        assert_eq!((app.cfg.score.bars_per_row, app.cfg.score.layout_align_bar), (0, 0), "a score never laid out keeps what is set");
+        app.cfg.score.bars_per_row = 3;
+        app.cfg.score.layout_align_bar = 2;
         app.keep_layout();
         // Another layout is on screen for another score; this one comes back on opening.
-        app.cfg.bars_per_row = 0;
-        app.cfg.layout_align_bar = 0;
+        app.cfg.score.bars_per_row = 0;
+        app.cfg.score.layout_align_bar = 0;
         app.open_file(&sample());
-        assert_eq!((app.cfg.bars_per_row, app.cfg.layout_align_bar), (3, 2));
+        assert_eq!((app.cfg.score.bars_per_row, app.cfg.score.layout_align_bar), (3, 2));
         // Back to automatic: forgotten, and a later score keeps what is on screen.
-        app.cfg.bars_per_row = 0;
-        app.cfg.layout_align_bar = 0;
+        app.cfg.score.bars_per_row = 0;
+        app.cfg.score.layout_align_bar = 0;
         app.keep_layout();
         assert!(app.cfg.layouts.is_empty());
     }
@@ -838,7 +868,7 @@ mod tests {
         assert_eq!(app.view.status, "Open a score first.");
         app.view.status.clear();
         app.press(Action::Click);
-        assert!(app.cfg.metronome_during_take != Config::default().metronome_during_take);
+        assert!(app.cfg.rudiments.click != Config::default().rudiments.click, "the rudiment was the last practice shown");
     }
 
     #[test]
@@ -902,7 +932,7 @@ mod tests {
         app.paths = crate::config::Paths::in_dir(dir.clone());
         let file = dir.join("config.txt");
 
-        app.cfg.zoom = 1.25;
+        app.cfg.score.zoom = 1.25;
         for _ in 0..30 {
             app.save_settings_if_changed(); // thirty frames of a slider being dragged
         }
@@ -915,7 +945,7 @@ mod tests {
         assert!(app.cfg == app.saved_cfg && app.settings_dirty_since.is_none());
 
         // Closing the window writes what is still waiting.
-        app.cfg.zoom = 2.5;
+        app.cfg.score.zoom = 2.5;
         app.save_settings_if_changed();
         app.save_settings_now();
         assert!(std::fs::read_to_string(&file).unwrap().contains("zoom = 2.5"));

@@ -74,26 +74,28 @@ impl DrumApp {
 
     pub(super) fn controller_state(&self) -> State {
         let c = &self.cfg;
+        let o = self.opts();
+        let click_volume = if self.view.tab == Tab::Metronome { c.metro_volume } else { o.click_volume };
         let measures = self.practice.score.as_ref().map_or(0, |s| s.measures().len());
         let along = |i: usize| if measures > 1 { i as f32 / (measures - 1) as f32 } else { 0.0 };
         let tempo = if self.tempo_is_metronome() { limits::METRO_BPM.unit(c.metro_bpm) } else { self.practice.tempo.position() };
         let mut s = State {
             record: self.take_running(),
             listen: self.playback.is_listening(),
-            click: c.metronome_during_take,
-            looping: self.cfg.passes.is_repeating(),
-            notes: self.playback.notes(),
+            click: o.click,
+            looping: o.passes.is_repeating(),
+            notes: self.practice.notes,
             metronome: self.metro_run.is_running(),
             tempo: tempo.clamp(0.0, 1.0),
             range_from: along(self.practice.range_from),
             range_to: along(self.practice.range_to),
-            click_volume: c.click_volume,
+            click_volume,
             music_volume: c.playback_volume,
-            count_in: limits::COUNT_IN_BARS.unit(c.count_in_bars),
-            bars_per_row: limits::BARS_PER_ROW.unit(c.bars_per_row),
+            count_in: limits::COUNT_IN_BARS.unit(o.count_in_bars),
+            bars_per_row: limits::BARS_PER_ROW.unit(o.bars_per_row),
             repeats: (c.rudiment_repeats - 1) as f32 / (MAX_REPEATS - 1) as f32,
             lead: Lead::ALL.iter().position(|l| *l == self.rudiment_lead()).unwrap_or(0) as f32 / (Lead::ALL.len() - 1) as f32,
-            passes: passes_position(c.passes),
+            passes: passes_position(o.passes),
             ..Default::default()
         };
         if self.source == Source::Rudiments {
@@ -162,11 +164,11 @@ impl DrumApp {
             Action::Stop => {
                 self.stop_all_sound();
             }
-            Action::Click => self.cfg.metronome_during_take = !self.cfg.metronome_during_take,
+            Action::Click => self.opts_mut().click = !self.opts().click,
             Action::Loop if !running => {
-                self.cfg.passes = if self.cfg.passes.is_repeating() { Passes::ONCE } else { Passes::Unlimited };
+                self.opts_mut().passes = if self.opts().passes.is_repeating() { Passes::ONCE } else { Passes::Unlimited };
             }
-            Action::Notes if !running => self.playback.toggle_notes(),
+            Action::Notes if !running => self.practice.notes = !self.practice.notes,
             Action::Metronome if !running => {
                 if self.metro_run.is_running() {
                     self.stop_metro();
@@ -255,10 +257,17 @@ impl DrumApp {
                     (self.practice.range_to as i32 + steps).clamp(self.practice.range_from as i32, measures as i32 - 1) as usize;
                 self.status_range();
             }
-            Action::ClickVolume => self.cfg.click_volume = nudged_volume(self.cfg.click_volume, steps),
+            Action::ClickVolume => {
+                let volume = self.click_volume_mut();
+                *volume = nudged_volume(*volume, steps);
+            }
             Action::MusicVolume => self.cfg.playback_volume = nudged_volume(self.cfg.playback_volume, steps),
-            Action::CountIn => self.cfg.count_in_bars = limits::COUNT_IN_BARS.clamp((self.cfg.count_in_bars as i32 + one).max(0) as u32),
-            Action::BarsPerRow => self.cfg.bars_per_row = limits::BARS_PER_ROW.clamp((self.cfg.bars_per_row as i32 + one).max(0) as usize),
+            Action::CountIn => {
+                self.opts_mut().count_in_bars = limits::COUNT_IN_BARS.clamp((self.opts().count_in_bars as i32 + one).max(0) as u32)
+            }
+            Action::BarsPerRow => {
+                self.opts_mut().bars_per_row = limits::BARS_PER_ROW.clamp((self.opts().bars_per_row as i32 + one).max(0) as usize)
+            }
             Action::Gain(i) => {
                 let g = self.cfg.gain_of(controller::group_lanes(i as usize)[0]);
                 self.set_group_gain(i as usize, (g + 0.05 * steps as f32).clamp(0.0, MAX_LANE_GAIN));
@@ -273,8 +282,8 @@ impl DrumApp {
                 self.view.status = format!("{} hand leads", self.rudiment_lead().label());
             }
             Action::Passes => {
-                self.cfg.passes = self.cfg.passes.stepped(steps);
-                self.view.status = format!("{} passes", self.cfg.passes.label());
+                self.opts_mut().passes = self.opts().passes.stepped(steps);
+                self.view.status = format!("{} passes", self.opts().passes.label());
             }
             Action::BrowseRudiments => self.step_rudiment(one),
             // A range with no measures has nothing to move.
@@ -323,10 +332,10 @@ impl DrumApp {
             }
             Action::RangeFrom if measures > 0 => self.practice.range_from = bar(x).min(self.practice.range_to),
             Action::RangeTo if measures > 0 => self.practice.range_to = bar(x).max(self.practice.range_from),
-            Action::ClickVolume => self.cfg.click_volume = x,
+            Action::ClickVolume => *self.click_volume_mut() = x,
             Action::MusicVolume => self.cfg.playback_volume = x,
-            Action::CountIn => self.cfg.count_in_bars = limits::COUNT_IN_BARS.at(x),
-            Action::BarsPerRow => self.cfg.bars_per_row = limits::BARS_PER_ROW.at(x),
+            Action::CountIn => self.opts_mut().count_in_bars = limits::COUNT_IN_BARS.at(x),
+            Action::BarsPerRow => self.opts_mut().bars_per_row = limits::BARS_PER_ROW.at(x),
             Action::Repeats => {
                 self.cfg.rudiment_repeats = 1 + (x * (MAX_REPEATS - 1) as f32).round() as usize;
                 self.ensure_rudiment();
@@ -336,8 +345,8 @@ impl DrumApp {
                 self.ensure_rudiment();
             }
             Action::Passes => {
-                self.cfg.passes = passes_at(x);
-                self.view.status = format!("{} passes", self.cfg.passes.label());
+                self.opts_mut().passes = passes_at(x);
+                self.view.status = format!("{} passes", self.opts().passes.label());
             }
             Action::Gain(i) => self.set_group_gain(i as usize, x * MAX_LANE_GAIN),
             // A range with no measures has nothing to set.
@@ -431,7 +440,7 @@ impl DrumApp {
             Some(Some(m)) => {
                 self.practice.range_from = m;
                 self.practice.range_to = m;
-                self.cfg.passes = Passes::Unlimited;
+                self.opts_mut().passes = Passes::Unlimited;
                 self.status_range();
                 self.start_listen();
             }

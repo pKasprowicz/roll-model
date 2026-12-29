@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use roll_model_core::config::{Config, Paths};
+use roll_model_core::config::{Config, Paths, PracticeOpts};
 use roll_model_core::testing::TempDir;
 
 /// A folder that is removed when the test ends, even if it panics.
@@ -27,7 +27,11 @@ impl Dir {
 }
 
 fn zoomed(zoom: f32) -> Config {
-    Config { zoom, ..Config::default() }
+    Config {
+        score: PracticeOpts { zoom, ..Default::default() },
+        rudiments: PracticeOpts { zoom, ..Default::default() },
+        ..Config::default()
+    }
 }
 
 #[test]
@@ -39,7 +43,7 @@ fn saving_replaces_the_file_whole_and_leaves_nothing_beside_it() {
     let names: Vec<String> =
         std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(names, ["config.txt"], "no temporary file is left");
-    assert_eq!(Config::load_from(&dir.paths()).zoom, 2.0);
+    assert_eq!(Config::load_from(&dir.paths()).score.zoom, 2.0);
 }
 
 #[test]
@@ -49,7 +53,7 @@ fn a_save_that_fails_leaves_the_old_file_alone() {
     // Something that is not a file where the temporary file would go.
     std::fs::create_dir(dir.path().join("config.txt.tmp")).unwrap();
     assert!(zoomed(2.5).save(&dir.paths()).is_err());
-    assert_eq!(Config::load_from(&dir.paths()).zoom, 1.5, "the file before is still there, whole");
+    assert_eq!(Config::load_from(&dir.paths()).score.zoom, 1.5, "the file before is still there, whole");
 }
 
 #[test]
@@ -67,7 +71,7 @@ fn a_file_that_is_not_text_is_read_as_far_as_possible_and_kept_aside() {
     bytes.extend([0xFF, 0xFE, 0x00, b'\n']);
     std::fs::write(dir.file(), &bytes).unwrap();
     let (config, notice) = Config::load_with_notice(&dir.paths());
-    assert_eq!(config.zoom, 1.75, "the readable lines count");
+    assert_eq!(config.score.zoom, 1.75, "the readable lines count");
     let notice = notice.expect("the user is told");
     assert!(notice.contains("config.txt.bad"), "{notice}");
     assert_eq!(std::fs::read(dir.path().join("config.txt.bad")).unwrap(), bytes, "the original is kept");
@@ -92,13 +96,13 @@ fn every_number_of_the_file_is_kept_in_the_range_the_screen_and_the_controller_u
     assert_eq!(c.tol.good_ms, limits::GOOD_MS.hi);
     assert_eq!(c.tol.window_ms, limits::WINDOW_MS.lo);
     assert_eq!(c.latency_ms, limits::LATENCY_MS.lo);
-    assert_eq!(c.click_volume, limits::CLICK_VOLUME.hi);
-    assert_eq!(c.zoom, limits::ZOOM.hi);
-    assert_eq!(c.count_in_bars, limits::COUNT_IN_BARS.hi);
-    assert_eq!(c.bars_per_row, limits::BARS_PER_ROW.hi);
+    assert_eq!(c.score.click_volume, limits::CLICK_VOLUME.hi);
+    assert_eq!(c.score.zoom, limits::ZOOM.hi);
+    assert_eq!(c.score.count_in_bars, limits::COUNT_IN_BARS.hi);
+    assert_eq!(c.score.bars_per_row, limits::BARS_PER_ROW.hi);
     assert_eq!(c.metro_bpm, limits::METRO_BPM.lo);
-    assert_eq!(c.ramp_percent, limits::RAMP_PERCENT.hi);
-    assert_eq!(c.ramp_passes, limits::RAMP_PASSES.hi);
+    assert_eq!(c.score.ramp_percent, limits::RAMP_PERCENT.hi);
+    assert_eq!(c.score.ramp_passes, limits::RAMP_PASSES.hi);
     assert_eq!(c.metro_ramp_bpm, limits::METRO_RAMP_BPM.hi);
     assert_eq!(c.metro_ramp_bars, limits::METRO_RAMP_BARS.hi);
 }

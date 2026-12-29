@@ -226,7 +226,8 @@ impl DrumApp {
                     }
                 }
                 let mut cfg = cfg;
-                cfg.passes = cfg.passes.at_start();
+                cfg.score.passes = cfg.score.passes.at_start();
+                cfg.rudiments.passes = cfg.rudiments.passes.at_start();
                 self.saved_cfg = cfg.clone();
                 self.cfg = cfg;
                 if let Some(text) = notice {
@@ -442,13 +443,15 @@ mod tests {
         for (saved, started) in [(Passes::Unlimited, Passes::ONCE), (Passes::Count(4), Passes::Count(4))] {
             let dir = roll_model_core::testing::TempDir::new("start-passes");
             let paths = Paths::in_dir(dir.path().to_path_buf());
-            Config { passes: saved, ..Config::default() }.save(&paths).unwrap();
+            Config { score: crate::config::PracticeOpts { passes: saved, ..Default::default() }, ..Config::default() }
+                .save(&paths)
+                .unwrap();
             let (_tx, rx) = mpsc::channel();
             let mut app = DrumApp::with_config(Config::default());
             app.paths = paths;
             let mut st = Startup::new(None, rx);
             assert!(app.run_step(Step::Settings, &mut st).is_some());
-            assert_eq!(app.cfg.passes, started, "saved as {saved:?}");
+            assert_eq!(app.cfg.score.passes, started, "saved as {saved:?}");
             assert_eq!(app.cfg, app.saved_cfg, "the change is not a reason to write the file");
         }
     }

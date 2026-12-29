@@ -70,6 +70,9 @@ impl DrumApp {
 
     /// The first row of the Score and Rudiments tabs: record, listen, zoom, follow, layout.
     pub(super) fn transport_row(&mut self, ui: &mut egui::Ui, running: bool, n_measures: usize) {
+        // Edited on a copy and put back at the end: the buttons of this row borrow the whole app.
+        let mut o = self.opts().clone();
+        let mut relaid = false;
         ui.horizontal(|ui| {
             if running {
                 if ui.button(RichText::new("⏹ Stop (Esc)").strong()).clicked() {
@@ -97,30 +100,28 @@ impl DrumApp {
             ui.add_sized([150.0, 30.0], egui::Label::new(RichText::new(position).weak()));
             ui.separator();
             // With a fixed number of bars per row the bars fill the width, so there is nothing to zoom.
-            let auto_rows = self.cfg.bars_per_row == 0;
+            let auto_rows = o.bars_per_row == 0;
             ui.add_enabled_ui(auto_rows, |ui| {
-                widgets::Slider::new("zoom", &mut self.cfg.zoom, limits::ZOOM.range()).step(0.05).show(ui);
+                widgets::Slider::new("zoom", &mut o.zoom, limits::ZOOM.range()).step(0.05).show(ui);
             })
             .response
             .on_disabled_hover_text("Zoom sets how wide a bar is drawn when the rows are automatic. With a fixed number of bars per row (Layout menu) the bars fill the width instead; set bars per row to auto to use the zoom.");
-            ui.checkbox(&mut self.follow, "follow");
+            ui.checkbox(&mut self.practice.follow, "follow");
             ui.menu_button("Layout", |ui| {
                 ui.set_min_width(320.0);
-                let bars = widgets::Slider::new("bars per row", &mut self.cfg.bars_per_row, limits::BARS_PER_ROW.range()).zero_text("auto").show(ui);
-                let align = widgets::Slider::new("start a row at bar", &mut self.cfg.layout_align_bar, 0..=n_measures).zero_text("off").show(ui);
-                if bars.changed() || align.changed() {
-                    self.keep_layout();
-                }
-                ui.checkbox(&mut self.cfg.break_at_pause, "new row after a pause")
+                let bars = widgets::Slider::new("bars per row", &mut o.bars_per_row, limits::BARS_PER_ROW.range()).zero_text("auto").show(ui);
+                let align = widgets::Slider::new("start a row at bar", &mut o.layout_align_bar, 0..=n_measures).zero_text("off").show(ui);
+                relaid = bars.changed() || align.changed();
+                ui.checkbox(&mut o.break_at_pause, "new row after a pause")
                     .on_hover_text("A bar that ends with a rest (and no note in any voice during it) is the last of its row; the score goes on in the next row.");
                 let printed = self
                     .practice
                     .score
                     .as_ref()
-                    .and_then(|s| s.measures().get(self.cfg.layout_align_bar.wrapping_sub(1)))
+                    .and_then(|s| s.measures().get(o.layout_align_bar.wrapping_sub(1)))
                     .map(|m| m.number.clone());
                 if let Some(number) = printed {
-                    widgets::hint(ui, format!("Bar {} of the score as shown, printed as bar {number} in the file.", self.cfg.layout_align_bar));
+                    widgets::hint(ui, format!("Bar {} of the score as shown, printed as bar {number} in the file.", o.layout_align_bar));
                 }
                 widgets::hint(ui, "With a fixed number of bars per row every bar has the same width and the zoom no longer matters. Each score keeps its own layout.");
             });
@@ -128,6 +129,13 @@ impl DrumApp {
                 self.midi_import_menu(ui);
             }
         });
+        // The buttons pressed above may have changed other settings: only those of this row are put back.
+        let now = self.opts_mut();
+        (now.zoom, now.bars_per_row, now.layout_align_bar, now.break_at_pause) =
+            (o.zoom, o.bars_per_row, o.layout_align_bar, o.break_at_pause);
+        if relaid {
+            self.keep_layout();
+        }
     }
 
     /// The switches that work while the music plays, and the count-in.
@@ -135,7 +143,7 @@ impl DrumApp {
         // The click can be switched on and off while the music plays, in Listen and in a take.
         // The switches are the same commands as the keys and the controller's buttons: a click only
         // asks for the change, `press` makes it.
-        let mut click = self.cfg.metronome_during_take;
+        let mut click = self.opts().click;
         if ui
             .checkbox(&mut click, "click (K)")
             .on_hover_text("Switch the metronome on or off at any time, also while playing or recording. The count-in always sounds.")
@@ -143,8 +151,9 @@ impl DrumApp {
         {
             self.press(Action::Click);
         }
+        let mut o = self.opts().clone();
         ui.add_enabled_ui(!running, |ui| {
-            let mut notes = self.playback.notes();
+            let mut notes = self.practice.notes;
             if ui
                 .checkbox(&mut notes, "notes")
                 .on_hover_text("Play the notes of the score in Listen. Switch them off to use Listen as a click track.")
@@ -153,16 +162,18 @@ impl DrumApp {
                 self.press(Action::Notes);
             }
             ui.label("passes");
-            widgets::passes(ui, &mut self.cfg.passes);
-            widgets::Slider::new("count-in bars", &mut self.cfg.count_in_bars, limits::COUNT_IN_BARS.range()).show(ui);
-            ui.checkbox(&mut self.cfg.listen_count_in, "in Listen")
+            widgets::passes(ui, &mut o.passes);
+            widgets::Slider::new("count-in bars", &mut o.count_in_bars, limits::COUNT_IN_BARS.range()).show(ui);
+            ui.checkbox(&mut o.listen_count_in, "in Listen")
                 .on_hover_text("Start Listen with the count-in too. A recording always has one; switch this off to hear the music at once.");
-            widgets::Slider::new("ramp +", &mut self.cfg.ramp_percent, limits::RAMP_PERCENT.range()).suffix(" %").zero_text("off").show(ui)
+            widgets::Slider::new("ramp +", &mut o.ramp_percent, limits::RAMP_PERCENT.range()).suffix(" %").zero_text("off").show(ui)
                 .on_hover_text("With more than one pass, Listen gets faster by this many per cent of the written tempo every few passes (up to three times the starting tempo). Takes effect at the next start.");
-            if self.cfg.ramp_percent > 0 {
-                widgets::Slider::new("every", &mut self.cfg.ramp_passes, limits::RAMP_PASSES.range()).suffix(" passes").show(ui);
+            if o.ramp_percent > 0 {
+                widgets::Slider::new("every", &mut o.ramp_passes, limits::RAMP_PASSES.range()).suffix(" passes").show(ui);
             }
+            widgets::Slider::new("click volume", &mut o.click_volume, limits::CLICK_VOLUME.range()).step(0.02).show(ui);
         });
+        *self.opts_mut() = o;
     }
 
     /// The take's live figures, the colour legend and the score with the notes played, shared by
@@ -214,7 +225,7 @@ impl DrumApp {
             legend(ui, theme::RED, "missed / extra");
             widgets::hint(ui, "· click a measure to start there, shift+click to set the end · mouse wheel over a slider fine-tunes it");
             if let Some(fit) = self.view.fit_bars {
-                let msg = format!("· {} bars per row do not fit at this width: showing {fit}", self.cfg.bars_per_row);
+                let msg = format!("· {} bars per row do not fit at this width: showing {fit}", self.opts().bars_per_row);
                 widgets::note(ui, msg, theme::AMBER);
             }
         });
@@ -234,6 +245,7 @@ impl DrumApp {
             (Some(t), _) => Some(score_q(score, t, signed_secs(self.shown_now(), t.zero()))),
             (None, q) => q,
         };
+        let o = self.opts();
         let view = ScoreView {
             score,
             score_gen: self.score_gen,
@@ -241,13 +253,9 @@ impl DrumApp {
             played,
             playhead_q: playhead,
             range: (self.practice.range_from, self.practice.range_to),
-            zoom: self.cfg.zoom,
-            follow: self.follow && (running || self.playback.is_listening()),
-            layout: LayoutOpts {
-                bars_per_row: self.cfg.bars_per_row,
-                align_bar: self.cfg.layout_align_bar,
-                break_at_pause: self.cfg.break_at_pause,
-            },
+            zoom: o.zoom,
+            follow: self.practice.follow && (running || self.playback.is_listening()),
+            layout: LayoutOpts { bars_per_row: o.bars_per_row, align_bar: o.layout_align_bar, break_at_pause: o.break_at_pause },
         };
         let out =
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| render::show(ui, &view, &mut self.score_cache)).inner;

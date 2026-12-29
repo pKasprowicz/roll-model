@@ -133,7 +133,7 @@ impl DrumApp {
                     ui.selectable_value(&mut self.cfg.metro_sub, s, s.label());
                 }
             });
-            widgets::Slider::new("volume", &mut self.cfg.click_volume, limits::CLICK_VOLUME.range()).step(0.02).show(ui);
+            widgets::Slider::new("volume", &mut self.cfg.metro_volume, limits::CLICK_VOLUME.range()).step(0.02).show(ui);
             ui.horizontal(|ui| {
                 widgets::Slider::new("faster by", &mut self.cfg.metro_ramp_bpm, limits::METRO_RAMP_BPM.range()).suffix(" BPM").zero_text("off").show(ui)
                     .on_hover_text("A tempo ramp: the metronome gets faster by this much every few bars, up to three times the starting tempo. Takes effect at the next start.");

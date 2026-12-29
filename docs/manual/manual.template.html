@@ -264,6 +264,7 @@ cargo build --release --no-default-features          # without the sound card (d
 </tbody></table>
 <p>Range and tempo are not saved; they start fresh with each score.</p>
 
+<p>The Score and Rudiments tabs each keep their own click and click volume, count-in, passes, tempo ramp, zoom, layout, <em>notes</em> and <em>follow</em>; the metronome has its own volume.</p>
 <h3 id="score-listen">Listen</h3>
 <p><kbd>L</kbd> or the <em>Listen</em> button plays exactly what a take would ask of you: the selected bars at the chosen tempo with the same count-in and click. Accents are louder than normal strokes, ghost notes softer, grace notes land just before the beat. A moving playhead follows along and the label next to the button shows the bar and beat (or the count-in). Press <kbd>L</kbd> again or <kbd>Esc</kbd> to stop.</p>
 <p>If you change the range or the tempo while it plays, Listen restarts after a moment (without the count-in). The playhead follows the clock, not the sound: a sound card with a large buffer plays a few tens of milliseconds later. See <a href="#sound">Sound and instrument mixer</a> for what you hear.</p>
@@ -365,7 +366,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <li><em>Tap tempo</em> (or <kbd>T</kbd>): tap in time and from the second tap the tempo follows your taps; a pause of more than two seconds starts again.</li>
 <li>Changes while it runs take effect after a moment.</li>
 </ul>
-<p>The metronome plays through the click output chosen on <em>Settings &rarr; Sound</em> (the sound card and/or MIDI) and uses the click volume.</p>
+<p>The metronome plays through the click output chosen on <em>Settings &rarr; Sound</em> (the sound card and/or MIDI) with the tab's own <em>volume</em>.</p>
 </section>
 
 <section id="results">
@@ -434,7 +435,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <ul>
 <li><strong>Audio output:</strong> the sound card used for the click, Listen and calibration. A change applies the next time sound starts; with <em>System default</em> chosen that includes a change of the default output in Windows (a Listen that is already playing stays on the output it began on). If the chosen device is not connected, the system default is used and a message says so. Once a sound has played, the page shows the open output, its rate and the delay the driver reports, with the 22 ms buffer Windows adds on top, as "at least" that much (the real delay is longer, and the page shows your calibrated latency next to it), and counts sounds that came too late (the computer is too busy for the output). The click and the built-in drums start at their exact moment, so their timing does not wobble with the size of the audio buffer.</li>
 <li><strong>MIDI output:</strong> the port that receives the click and the notes of Listen when they are sent over MIDI, such as the V31 or Windows' <em>Microsoft GS Wavetable Synth</em>.</li>
-<li><strong>Metronome:</strong> click through the sound card (with volume) and/or send it to the MIDI output (note and channel). Sending the click to the V31 (channel 10, a note that no pad of your kit uses; what it sounds like depends on the kit, so try a few notes) puts it in your headphones with no computer-audio latency.</li>
+<li><strong>Metronome:</strong> click through the sound card (the volume is set on each tab) and/or send it to the MIDI output (note and channel). Sending the click to the V31 (channel 10, a note that no pad of your kit uses; what it sounds like depends on the kit, so try a few notes) puts it in your headphones with no computer-audio latency.</li>
 <li><strong>Listening:</strong> play Listen through the sound card (built-in drum sounds, volume) and/or send the notes to the MIDI output on a channel (default 10), so the V31 plays its own kit.</li>
 <li><strong>Instruments:</strong> the mixer (see <a href="#sound">Sound and instrument mixer</a>).</li>
 </ul>
