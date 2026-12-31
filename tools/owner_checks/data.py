@@ -442,7 +442,7 @@ CHECKS.append(check(
              "Folding hides its takes; after a delete the takes left are numbered from 0; the deleted ones are gone from every tab."),
         step("chart", "Hover marks in the chart.", "Instrument, grade and offset; early is above the line, late below.", [attach("chart_shot", "Screenshot of the chart")]),
         step("export", "Tick the framed passes and one other take, press <b>Export</b>, open the file in a browser.",
-             "One page: clicking a take in its list shows only that take; <i>Recording</i> and <i>Performance</i> switch its two views.",
+             "One page: clicking a take in its list shows only that take; <i>Recording</i> and <i>Performance</i> switch its two views; the groups in the list fold, and the bar chart is closed until opened.",
              [attach("export_file", "The exported page")]),
         step("want", "Should the history be kept between sessions, and is anything missing from the picture?", None,
              [txt("want_view", "Your view", long=True)], status=False),

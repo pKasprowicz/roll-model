@@ -341,7 +341,7 @@ const STYLE: &str = "body{font:15px/1.45 system-ui,sans-serif;margin:0;display:f
 nav{position:sticky;top:0;box-sizing:border-box;flex:0 0 280px;height:100vh;overflow-y:auto;padding:14px;background:#f4f6f9;border-right:1px solid #e0e4ea}\
 main{flex:1;min-width:0;max-width:1100px;padding:20px}\
 h1{margin-bottom:0}h2{border-top:3px solid #3d8bfd;padding-top:14px;margin-top:34px;margin-bottom:0}h3{margin:22px 0 6px}\
-nav h3{margin:16px 0 4px;font-size:14px}nav .run{border:1px solid #c5d6f3;border-radius:8px;padding:0 4px 4px;margin:6px 0}nav .run p{margin:4px 4px 0;font-size:12px;color:#777}\
+nav summary{margin-top:0;font-weight:700;font-size:14px}nav>details{margin-top:16px}nav .run summary{margin:4px 4px 0;font-weight:400;font-size:12px;color:#777}nav .run{border:1px solid #c5d6f3;border-radius:8px;padding:0 4px 4px;margin:6px 0}\
 nav a{display:block;margin-top:4px;padding:5px 8px;border-radius:6px;background:#fff;color:inherit;text-decoration:none}nav a:hover,nav a:focus{background:#e3edff}\
 nav a span{display:block;font-size:12px;color:#777}nav a em{float:right;font-style:normal;font-weight:700}nav svg{display:block;max-width:100%}\
 .what{color:#777;margin:2px 0 8px}.head{display:flex;flex-wrap:wrap;gap:10px;align-items:center}\
@@ -355,7 +355,7 @@ pre{background:#f4f6f9;padding:10px;overflow:auto;font-size:12px}summary{cursor:
 .tabs button{font:inherit;color:inherit;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;background:none;padding:8px 18px;cursor:pointer}\
 body:not(.perf) button[data-view=recording],body.perf button[data-view=performance]{border-bottom-color:#3d8bfd;font-weight:700}\
 body.js section:not(.on),body.js:not(.perf) .performance,body.js.perf .recording{display:none}body.js nav a.on{background:#e3edff;outline:2px solid #3d8bfd}\
-@media print{details,.tabs{display:none!important}section{break-before:page}body.js section,body.js .recording,body.js .performance{display:block!important}}";
+@media print{section details,.all,.tabs{display:none!important}section{break-before:page}body.js section,body.js .recording,body.js .performance{display:block!important}}";
 
 /// Shows one take at a time, and one of its two views. Without it the page shows everything.
 const SCRIPT: &str = "document.body.classList.add('js');\
@@ -414,20 +414,26 @@ pub fn takes_html(version: &str, written: &str, takes: &[TakePage]) -> String {
     );
     let groups = groups(takes);
     for (title, runs) in &groups {
-        let _ = write!(s, "<h3>{}</h3>", escape(title));
+        let _ = write!(s, "<details open><summary>{}</summary>", escape(title));
         for passes in runs {
             let framed = passes.iter().any(|p| p.pass.is_some());
             if framed {
                 let mean = passes.iter().map(|p| p.report.overall).sum::<f64>() / passes.len() as f64;
-                let _ = write!(s, r#"<div class="run"><p>Recording {} · {} passes · mean {mean:.0}</p>"#, passes[0].run, passes.len());
+                let _ = write!(
+                    s,
+                    r#"<details class="run" open><summary>Recording {} · {} passes · mean {mean:.0}</summary>"#,
+                    passes[0].run,
+                    passes.len()
+                );
             }
             for t in passes {
                 entry(&mut s, t);
             }
             if framed {
-                s.push_str("</div>");
+                s.push_str("</details>");
             }
         }
+        s.push_str("</details>");
     }
     let _ = write!(
         s,
@@ -436,7 +442,11 @@ pub fn takes_html(version: &str, written: &str, takes: &[TakePage]) -> String {
         escape(written)
     );
     if takes.len() > 1 {
-        let _ = write!(s, r#"<div class="wide">{}</div>"#, ratings_svg(takes));
+        let _ = write!(
+            s,
+            r#"<details class="all"><summary>All takes side by side</summary><div class="wide">{}</div></details>"#,
+            ratings_svg(takes)
+        );
     }
     for t in groups.iter().flat_map(|(_, runs)| runs).flatten() {
         section(&mut s, t);
@@ -477,6 +487,8 @@ mod tests {
             assert!(page.contains(&format!("<section id=\"take{n}\">")));
         }
         assert_eq!(page.matches("Recording 1 · 2 passes").count(), 1);
+        assert!(page.contains("<details class=\"run\" open><summary>Recording 1"), "the groups fold");
+        assert!(page.contains("<details class=\"all\"><summary>"), "the bars are folded away at first");
         assert!(page.contains("<h2>Recording 1 · take 0 ·") && page.contains("<h2>Recording 2 ·"), "passes count from 0");
         assert_eq!(page.matches("data-view=\"performance\">Performance").count(), 3, "two tabs on each take");
         let side = &page[page.find("<nav").unwrap()..page.find("</nav>").unwrap()];
