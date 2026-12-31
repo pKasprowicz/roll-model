@@ -31,7 +31,7 @@ impl DrumApp {
             return;
         };
         let n_measures = score.measures().len();
-        let running = self.take_running();
+        let running = self.recording();
         let base_bpm = score.tempo.bpm_at(score.measures()[self.practice.range_from.min(n_measures - 1)].start_q);
         let title = score.title.clone();
         let part = score.part_name.clone();
@@ -198,6 +198,9 @@ impl DrumApp {
             });
             // The volume can be set while the music plays, like the click switch.
             widgets::Slider::new("click volume", &mut o.click_volume, limits::CLICK_VOLUME.range()).step(0.02).show(ui);
+            ui.add_enabled(!running && o.passes.is_repeating(), egui::Checkbox::new(&mut o.tap_n_go, "tap'n'go"))
+                .on_hover_text("With more than one pass, the recording waits after each one, so you can look at it; a hit on any pad starts the next")
+                .on_disabled_hover_text("For recordings of more than one pass (see passes)");
         });
         *self.opts_mut() = o;
     }
@@ -220,7 +223,7 @@ impl DrumApp {
                         ui.label(RichText::new("⏺ REC").strong().color(theme::RED));
                     }
                 } else {
-                    ui.label(RichText::new(format!("Take {}", take.number())).strong());
+                    ui.label(RichText::new(self.take_name(take.number())).strong());
                 }
                 if r.evaluated > 0 {
                     ui.label(RichText::new(format!("{:.0} {}", r.overall, r.letter())).size(18.0).strong());
@@ -281,7 +284,12 @@ impl DrumApp {
             range: (self.practice.range_from, self.practice.range_to),
             zoom: o.zoom,
             follow: self.practice.follow && (running || self.playback.is_listening()),
-            layout: LayoutOpts { bars_per_row: o.bars_per_row, align_bar: o.layout_align_bar, break_at_pause: o.break_at_pause },
+            layout: LayoutOpts {
+                bars_per_row: o.bars_per_row,
+                align_bar: o.layout_align_bar,
+                break_at_pause: o.break_at_pause,
+                only: None,
+            },
         };
         let out =
             egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| render::show(ui, &view, &mut self.score_cache)).inner;

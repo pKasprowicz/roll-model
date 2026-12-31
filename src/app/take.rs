@@ -57,11 +57,35 @@ pub(super) struct Run {
     total: Passes,
     /// The overall score of each pass that was graded.
     overalls: Vec<f64>,
+    /// Since when the run waits for a hit before its next pass (tap'n'go).
+    waiting: Option<Instant>,
 }
 
 impl Run {
     pub(super) fn new(total: Passes) -> Run {
-        Run { total, overalls: Vec::new() }
+        Run { total, overalls: Vec::new(), waiting: None }
+    }
+
+    pub(super) fn is_multi(&self) -> bool {
+        self.total != Passes::ONCE
+    }
+
+    /// Waits from `now` for a hit before the next pass.
+    pub(super) fn wait(&mut self, now: Instant) {
+        self.waiting = Some(now);
+    }
+
+    pub(super) fn waiting_since(&self) -> Option<Instant> {
+        self.waiting
+    }
+
+    pub(super) fn go_on(&mut self) {
+        self.waiting = None;
+    }
+
+    /// "Pass 1 of 3 done", for the waiting notice.
+    pub(super) fn done_text(&self) -> String {
+        format!("Pass {} of {} done", self.finished(), self.total.label())
     }
 
     /// A pass was graded.

@@ -71,6 +71,7 @@ pub(super) fn histogram(ui: &mut egui::Ui, dts: &[f64], window_ms: f64) {
 enum TakeOutput {
     /// Write these takes to an HTML page.
     Export(Vec<usize>),
+    Delete(Vec<usize>),
     CopyReport,
 }
 
@@ -102,80 +103,122 @@ fn tick_all(ui: &mut egui::Ui, checked: &mut BTreeSet<usize>, numbers: &[usize],
     }
 }
 
-/// One take in the list: a box to choose it for the export, its figures and its picture. True when it
-/// was clicked to be looked at.
-fn history_row(ui: &mut egui::Ui, checked: &mut BTreeSet<usize>, past: &PastTake, shown: bool, window_ms: f64) -> bool {
+/// A button that deletes `numbers` at its second click.
+fn delete_button(ui: &mut egui::Ui, armed: &mut Option<Vec<usize>>, numbers: &[usize], asked: &mut Option<TakeOutput>) {
+    let sure = armed.as_deref() == Some(numbers);
+    let text = if sure { RichText::new("Delete?").color(theme::RED) } else { RichText::new("🗑") };
+    let hint = if sure { "Click again to delete; there is no undo" } else { "Delete (asks once more)" };
+    if ui.add(egui::Button::new(text).small()).on_hover_text(hint).clicked() {
+        if sure {
+            *asked = Some(TakeOutput::Delete(numbers.to_vec()));
+            *armed = None;
+        } else {
+            *armed = Some(numbers.to_vec());
+        }
+    }
+}
+
+/// What the rows of the list change and ask.
+struct ListState<'a> {
+    checked: &'a mut BTreeSet<usize>,
+    armed: &'a mut Option<Vec<usize>>,
+    asked: &'a mut Option<TakeOutput>,
+    clicked: Option<usize>,
+}
+
+/// One take in the list: a box to choose it for the export, its figures and its picture.
+fn history_row(ui: &mut egui::Ui, state: &mut ListState, past: &PastTake, name: &str, shown: bool, window_ms: f64) {
     let (number, r) = (past.take.number(), past.take.report());
     let mut pick = false;
     ui.horizontal(|ui| {
-        tick_all(ui, checked, &[number], "");
+        tick_all(ui, state.checked, &[number], "");
         ui.vertical(|ui| {
             ui.horizontal(|ui| {
-                pick |= ui.selectable_label(shown, format!("Take {number}")).clicked();
+                pick |= ui.selectable_label(shown, name).clicked();
                 ui.label(RichText::new(format!("{:.0} {}", r.overall, r.letter())).color(grade_letter_color(r.overall)).strong());
                 ui.label(RichText::new(format!("{} · {:.0} BPM", past.range, past.bpm)).small().weak());
+                delete_button(ui, state.armed, &[number], state.asked);
             });
             let figures = format!("{:+.0} ± {:.0} ms · {} missed · {} extra", r.mean_dt_ms, r.std_dt_ms, r.missed, r.extra);
             pick |= history::strip(ui, &history::marks(&past.take, &past.score), window_ms).on_hover_text(figures).clicked();
         });
     });
-    pick
+    if pick {
+        state.clicked = Some(number);
+    }
+}
+
+/// A heading that folds what is under it away: a box that ticks all of `numbers`, the name, and
+/// for a recording a button that deletes it.
+fn fold(
+    ui: &mut egui::Ui,
+    state: &mut ListState,
+    id: impl std::hash::Hash,
+    numbers: &[usize],
+    title: RichText,
+    deletable: bool,
+    body: impl FnOnce(&mut egui::Ui, &mut ListState),
+) {
+    let id = ui.make_persistent_id(id);
+    egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, true)
+        .show_header(ui, |ui| {
+            tick_all(ui, state.checked, numbers, title);
+            if deletable {
+                delete_button(ui, state.armed, numbers, state.asked);
+            }
+        })
+        .body_unindented(|ui| body(ui, state));
 }
 
 /// The list of the takes of the session beside the report: by exercise, the passes of one recording
-/// framed together. Returns the take clicked, and pushes what was asked for.
-fn history_list(
-    ui: &mut egui::Ui,
-    history: &History,
-    checked: &mut BTreeSet<usize>,
-    shown: Option<usize>,
-    window_ms: f64,
-    asked: &mut Option<TakeOutput>,
-) -> Option<usize> {
-    let mut clicked = None;
+/// framed together.
+fn history_list(ui: &mut egui::Ui, history: &History, state: &mut ListState, shown: Option<usize>, window_ms: f64) {
     ui.heading("History");
     ui.horizontal(|ui| {
-        let n = checked.len();
+        let n = state.checked.len();
         let text = match n {
             0 => "📤 Export selected…".to_string(),
             1 => "📤 Export 1 take…".to_string(),
             n => format!("📤 Export {n} takes…"),
         };
         if ui.add_enabled(n > 0, egui::Button::new(text)).on_hover_text("The ticked takes as one HTML page with pictures").clicked() {
-            *asked = Some(TakeOutput::Export(checked.iter().copied().collect()));
+            *state.asked = Some(TakeOutput::Export(state.checked.iter().copied().collect()));
         }
         let all: Vec<usize> = history.takes.iter().map(|t| t.take.number()).collect();
-        tick_all(ui, checked, &all, "all");
+        tick_all(ui, state.checked, &all, "all");
     });
     ui.separator();
     egui::ScrollArea::vertical().id_salt("history").auto_shrink([false, false]).show(ui, |ui| {
         for (title, runs) in history::groups(&history.takes) {
             let numbers: Vec<usize> = runs.iter().flatten().map(|t| t.take.number()).collect();
-            tick_all(ui, checked, &numbers, RichText::new(title).strong());
-            for passes in runs {
-                let mut rows = |ui: &mut egui::Ui, checked: &mut BTreeSet<usize>| {
-                    for past in &passes {
-                        let number = past.take.number();
-                        if history_row(ui, checked, past, shown == Some(number), window_ms) {
-                            clicked = Some(number);
+            fold(ui, state, ("exercise", title), &numbers, RichText::new(title).strong(), false, |ui, state| {
+                for passes in &runs {
+                    let run = passes[0].run;
+                    let rows = |ui: &mut egui::Ui, state: &mut ListState| {
+                        for past in passes {
+                            let name = match history.pass_of(past) {
+                                Some(pass) => format!("Take {pass}"),
+                                None => html_export::take_name(run, None),
+                            };
+                            history_row(ui, state, past, &name, shown == Some(past.take.number()), window_ms);
                         }
+                    };
+                    if history.pass_of(passes[0]).is_some() {
+                        ui.group(|ui| {
+                            let mean = passes.iter().map(|p| p.take.report().overall).sum::<f64>() / passes.len() as f64;
+                            let numbers: Vec<usize> = passes.iter().map(|t| t.take.number()).collect();
+                            let count = if passes.len() == 1 { "1 pass".to_string() } else { format!("{} passes", passes.len()) };
+                            let name = RichText::new(format!("Recording {run} · {count} · mean {mean:.0}"));
+                            fold(ui, state, ("recording", run), &numbers, name, true, rows);
+                        });
+                    } else {
+                        rows(ui, state);
                     }
-                };
-                if passes.len() > 1 {
-                    ui.group(|ui| {
-                        let mean = passes.iter().map(|p| p.take.report().overall).sum::<f64>() / passes.len() as f64;
-                        let numbers: Vec<usize> = passes.iter().map(|t| t.take.number()).collect();
-                        tick_all(ui, checked, &numbers, format!("{} passes · mean {mean:.0}", passes.len()));
-                        rows(ui, checked);
-                    });
-                } else {
-                    rows(ui, checked);
                 }
-            }
+            });
             ui.add_space(8.0);
         }
     });
-    clicked
 }
 
 impl DrumApp {
@@ -196,10 +239,13 @@ impl DrumApp {
         // The cache is taken out while the take it draws is borrowed, and put back at the end.
         let mut cache = std::mem::take(&mut self.history.cache);
         let mut checked = std::mem::take(&mut self.history.checked);
+        let mut armed = self.history.armed.take();
         if !self.history.takes.is_empty() {
             let shown = self.viewed().map(|v| v.take.number());
             egui::SidePanel::left("history_side").resizable(true).default_width(300.0).width_range(260.0..=460.0).show_inside(ui, |ui| {
-                chosen = history_list(ui, &self.history, &mut checked, shown, window_ms, &mut asked);
+                let mut state = ListState { checked: &mut checked, armed: &mut armed, asked: &mut asked, clicked: None };
+                history_list(ui, &self.history, &mut state, shown, window_ms);
+                chosen = state.clicked;
             });
         }
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
@@ -216,7 +262,8 @@ impl DrumApp {
                 ui.label(RichText::new(r.letter()).size(48.0).strong().color(grade_letter_color(r.overall)));
                 ui.vertical(|ui| {
                     ui.label(RichText::new(format!("{:.1} / 100", r.overall)).size(24.0).strong());
-                    ui.label(format!("Take {}{} · {}", take.number(), if take.is_running() { " (in progress)" } else { "" }, take.label()));
+                    let progress = if take.is_running() { " (in progress)" } else { "" };
+                    ui.label(format!("{}{progress} · {}", self.take_name(take.number()), take.label()));
                 });
             });
             // Right under the rating: a click only says what is asked; it is done once the take is no longer borrowed.
@@ -252,7 +299,7 @@ impl DrumApp {
                     range: take.measures(),
                     zoom: opts.zoom,
                     follow: false,
-                    layout: LayoutOpts { bars_per_row: 0, align_bar: 0, break_at_pause: opts.break_at_pause },
+                    layout: LayoutOpts { bars_per_row: 0, align_bar: 0, break_at_pause: opts.break_at_pause, only: Some(take.measures()) },
                 };
                 render::show(ui, &view, &mut cache);
             });
@@ -340,11 +387,14 @@ impl DrumApp {
         });
         self.history.cache = cache;
         self.history.checked = checked;
+        self.history.armed = armed;
         if chosen.is_some() {
             self.history.selected = chosen;
+            self.history.armed = None;
         }
         match asked {
             Some(TakeOutput::Export(numbers)) => self.export_takes(&numbers),
+            Some(TakeOutput::Delete(numbers)) => self.delete_takes(&numbers),
             Some(TakeOutput::CopyReport) => {
                 if let Some(text) = self.take_report() {
                     ui.ctx().copy_text(text);
@@ -397,7 +447,7 @@ impl DrumApp {
                 (
                     "Take".into(),
                     vec![
-                        line("Take", take.number().to_string()),
+                        line("Take", self.take_name(take.number())),
                         line("What", take.label().to_string()),
                         line("Measures", take.range_text(score)),
                         line("Tempo", format!("{:.1} BPM", take.bpm(score))),
@@ -471,6 +521,10 @@ impl DrumApp {
                     what,
                     bpm,
                     run,
+                    pass: match self.history.takes.iter().find(|p| p.take.number() == take.number()) {
+                        Some(past) => self.history.pass_of(past),
+                        None => None,
+                    },
                     report: take.report(),
                     marks: history::marks(take, score),
                     bars: take.bar_starts(score),
@@ -486,7 +540,7 @@ impl DrumApp {
 
     pub(super) fn export_takes(&mut self, numbers: &[usize]) {
         let name = match numbers {
-            [one] => format!("take_{one}.html"),
+            [one] => format!("{}.html", self.take_name(*one).to_lowercase().replace(" · ", "_").replace(' ', "_")),
             _ => format!("takes_{}.html", numbers.len()),
         };
         let Some(path) = rfd::FileDialog::new().add_filter("HTML page", &["html"]).set_file_name(name).save_file() else {
@@ -550,7 +604,7 @@ mod tests {
         assert!(page.contains("id=\"take1\"") && page.contains("id=\"take2\""));
         assert!(page.contains("<polygon") && page.contains("<line ") && page.contains(">Score</text>"), "the score is drawn in it");
 
-        app.history.discard(1);
+        app.delete_takes(&[1]);
         assert_eq!(app.viewed().unwrap().take.number(), 2);
         assert_eq!(app.history.checked.iter().collect::<Vec<_>>(), [&2]);
     }
@@ -571,5 +625,29 @@ mod tests {
         assert_eq!(groups.len(), 1);
         let runs: Vec<Vec<usize>> = groups[0].1.iter().map(|p| p.iter().map(|t| t.take.number()).collect()).collect();
         assert_eq!(runs, [vec![2, 3], vec![1]], "the recording played last first, its passes in order");
+    }
+
+    #[test]
+    fn the_takes_of_a_recording_count_from_0_again_after_one_of_them_is_deleted() {
+        let mut app = DrumApp::with_config(Config::default());
+        (app.cfg.score.click_volume, app.cfg.score.count_in_bars) = (0.0, 0);
+        app.cfg.click_audio = false;
+        app.cfg.score.passes = crate::config::Passes::Count(3);
+        app.open_file(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("basic_rock_beat.musicxml"));
+        app.start_take();
+        for _ in 0..3 {
+            let graded = app.practice.run.as_ref().map_or(0, |r| r.finished());
+            app.stop_take(StopReason::Completed);
+            app.go_on_with_the_run(graded);
+        }
+        let names = |app: &DrumApp| app.history.takes.iter().map(|t| app.take_name(t.take.number())).collect::<Vec<_>>();
+        assert_eq!(names(&app), ["Recording 1 · take 0", "Recording 1 · take 1", "Recording 1 · take 2"]);
+
+        app.delete_takes(&[2]);
+        assert_eq!(names(&app), ["Recording 1 · take 0", "Recording 1 · take 1"]);
+        app.delete_takes(&[1]);
+        assert_eq!(names(&app), ["Recording 1 · take 0"], "what is left of a recording still counts its takes");
+        app.delete_takes(&[3]);
+        assert!(app.history.takes.is_empty() && app.viewed().is_none(), "the tab that recorded them shows none either");
     }
 }

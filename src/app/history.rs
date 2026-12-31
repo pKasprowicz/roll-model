@@ -32,6 +32,8 @@ pub(super) struct PastTake {
     pub(super) click: bool,
     /// Takes with the same number were recorded one after the other, as passes of one recording.
     pub(super) run: usize,
+    /// Whether that recording was asked for more than one pass, so its takes are counted from 0.
+    pub(super) multi: bool,
 }
 
 #[derive(Default)]
@@ -45,6 +47,8 @@ pub(super) struct History {
     pub(super) runs: usize,
     /// The takes ticked on the Results tab, to be exported together.
     pub(super) checked: BTreeSet<usize>,
+    /// The takes whose delete button was clicked once; a second click deletes them.
+    pub(super) armed: Option<Vec<usize>>,
     /// What the Results tab derived from the score of the take it draws.
     pub(super) cache: ScoreCache,
 }
@@ -67,10 +71,19 @@ impl History {
         }
     }
 
-    pub(super) fn discard(&mut self, number: usize) {
-        self.takes.retain(|t| t.take.number() != number);
-        self.checked.remove(&number);
-        self.selected = None;
+    pub(super) fn delete(&mut self, numbers: &[usize]) {
+        self.takes.retain(|t| !numbers.contains(&t.take.number()));
+        self.checked.retain(|n| !numbers.contains(n));
+        if self.selected.is_some_and(|n| numbers.contains(&n)) {
+            self.selected = None;
+        }
+        self.armed = None;
+    }
+
+    /// The pass a kept take is within its recording, from 0; `None` when that had one pass.
+    pub(super) fn pass_of(&self, past: &PastTake) -> Option<usize> {
+        let same: Vec<usize> = self.takes.iter().filter(|t| t.run == past.run).map(|t| t.take.number()).collect();
+        (past.multi || same.len() > 1).then(|| same.iter().position(|n| *n == past.take.number()).unwrap_or(0))
     }
 
     /// The take that is looked at: the chosen one, else the newest.

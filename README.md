@@ -69,7 +69,7 @@ Run the unit tests (XML parser, MusicXML import, repeats, tempo maps, scoring): 
 1. **Open score…** (or drop a file on the window). Export the drum part from MuseScore, Guitar Pro, Sibelius, Dorico, etc. The welcome panel lists the scores you opened before (the last ten); click one to open it, `×` removes it from the list. It is shown on the **Home** tab, so it is always one click away,.
 2. Pick the measures to practise (sliders, or click a measure to start there and shift+click to set the end), and the tempo (25–150 %). Every slider also follows the mouse wheel: hover it and scroll to change the value one step per notch.
 3. Press **⏵ Listen** (or `L`) to hear the selected measures at the chosen tempo, with a moving playhead and the current bar and beat next to the button. Press it again, or `Esc`, to stop. See "Listening to the score" below.
-4. Press **⏺ Record** (or `R`). After a count-in (0–2 bars, with click) play along. The take stops by itself at the end of the range, or press `Esc`. The click can be switched off and on while you play (`K`).
+4. Press **⏺ Record** (or `R`). After a count-in (0–2 bars, with click) play along. The take stops by itself at the end of the range, or press `Esc`. The click can be switched off and on while you play (`K`). With more than one *pass*, one take is recorded per pass; switch **tap'n'go** on to have the recording wait after each pass until you hit any pad.
 5. Notes are coloured as you play: green = perfect, light green = good, amber = OK, orange = right time but wrong pad/zone (e.g. open instead of closed hi-hat), red = missed (score) or extra (your staff). Velocity is shown as bars under your staff; hover a hit for its exact offset.
 6. The **Results** tab has the full report, feedback, timing histogram, per-instrument table, session history and HTML export.
 
@@ -91,9 +91,9 @@ The **Rudiments** tab (between Score and Metronome) teaches the **PAS internatio
 
 ## Results and history
 
-The **Results** tab lists the takes of the session (the last 50, of the Score and Rudiments tabs alike) at the side: by exercise, the newest first, the passes of one recording framed together, each take with a small picture of how it went. Click a take to see its report, a chart of every note along the time of the take (one row per instrument; a dot is a hit, above the line early and below it late, a cross a missed note, a diamond an extra hit) and the score coloured as it was played. The history is not saved when the program is closed.
+The **Results** tab lists the takes of the session (the last 50, of the Score and Rudiments tabs alike) at the side: by exercise, the newest first, the passes of one recording framed together and counted from 0, each take with a small picture of how it went. Exercises and recordings fold away; 🗑 deletes a take or a whole recording (click twice). Click a take to see its report, a chart of every note along the time of the take (one row per instrument; a dot is a hit, above the line early and below it late, a cross a missed note, a diamond an extra hit) and the recorded measures coloured as they were played. The history is not saved when the program is closed.
 
-**Export** writes one HTML page that opens in any browser without a network: tick takes (one, a whole recording, an exercise or all), or use **Export take** for the one shown. The takes are listed in a side panel, by exercise with the passes of a recording together; for each it has the score as played, the charts and the figures, and under *Settings and every note* the text report and a CSV.
+**Export** writes one HTML page that opens in any browser without a network: tick takes (one, a whole recording, an exercise or all), or use **Export take** for the one shown. The takes are listed in a side panel, by exercise with the passes of a recording together, and the page shows the one you pick under two tabs: **Recording** (the recorded measures as played, the chart along the take, the feedback) and **Performance** (the figures, timing distribution and instruments, and under *Settings and every note* the text report and a CSV).
 
 ## Listening to the score
 

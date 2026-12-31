@@ -29,7 +29,7 @@ impl DrumApp {
         self.cfg.trigger_enabled
             && matches!(self.view.tab, Tab::Score | Tab::Rudiments)
             && self.practice.score.is_some()
-            && !self.take_running()
+            && !self.recording()
             && self.calibration.is_none()
     }
 

@@ -22,6 +22,7 @@ pub struct Mark {
 /// One take as the page shows it. `text` and `csv` are the take in words and as a table
 /// (`export::take_report_text`, `export::take_csv`), carried inside the page.
 pub struct TakePage<'a> {
+    /// Tells the takes of the page apart.
     pub number: usize,
     /// The score or rudiment.
     pub title: String,
@@ -30,6 +31,8 @@ pub struct TakePage<'a> {
     pub bpm: f64,
     /// Takes with the same number were recorded one after the other, as passes of one recording.
     pub run: usize,
+    /// Which pass of that recording it is, from 0; `None` when the recording had one pass.
+    pub pass: Option<usize>,
     pub report: &'a Report,
     pub marks: Vec<Mark>,
     /// The starts of the measures: seconds, and the number as printed.
@@ -39,6 +42,14 @@ pub struct TakePage<'a> {
     pub score_svg: String,
     pub text: String,
     pub csv: String,
+}
+
+/// What a take is called: its recording, and the pass within it.
+pub fn take_name(run: usize, pass: Option<usize>) -> String {
+    match pass {
+        Some(pass) => format!("Recording {run} · take {pass}"),
+        None => format!("Recording {run}"),
+    }
 }
 
 /// Text made safe to put into the page or an attribute.
@@ -237,12 +248,14 @@ fn ratings_svg(takes: &[TakePage]) -> String {
         let tall = t.report.overall.clamp(0.0, 100.0);
         let _ = write!(
             s,
-            r##"<a href="#take{n}"><rect x="{:.0}" y="{:.1}" width="36" height="{tall:.1}" rx="3" fill="{}"/><text x="{mid}" y="{:.1}" class="axis" text-anchor="middle">{:.0}</text><text x="{mid}" y="132" class="axis" text-anchor="middle">take {n}</text></a>"##,
+            r##"<a href="#take{n}"><rect x="{:.0}" y="{:.1}" width="36" height="{tall:.1}" rx="3" fill="{}"/><text x="{mid}" y="{:.1}" class="axis" text-anchor="middle">{:.0}</text><text x="{mid}" y="132" class="axis" text-anchor="middle">rec {}</text><text x="{mid}" y="145" class="axis" text-anchor="middle">{}</text></a>"##,
             x + 10.0,
             118.0 - tall,
             rating_colour(t.report.overall),
             114.0 - tall,
             t.report.overall,
+            t.run,
+            t.pass.map_or(String::new(), |p| format!("take {p}")),
             n = t.number,
             mid = x + 28.0,
         );
@@ -256,14 +269,32 @@ fn section(s: &mut String, t: &TakePage) {
     let title = escape(&t.title);
     let _ = write!(
         s,
-        r#"<section id="take{n}"><h2>Take {n} · {title}</h2><p class="what">{what} · {bpm:.0} BPM</p><div class="head"><div class="letter" style="color:{c}">{letter}</div><div class="total">{overall:.1}<small> / 100</small></div>"#,
+        r#"<section id="take{n}"><h2>{name} · {title}</h2><p class="what">{what} · {bpm:.0} BPM</p><div class="head"><div class="letter" style="color:{c}">{letter}</div><div class="total">{overall:.1}<small> / 100</small></div>"#,
         n = t.number,
+        name = take_name(t.run, t.pass),
         what = escape(&t.what),
         bpm = t.bpm,
         c = rating_colour(r.overall),
         letter = escape(r.letter()),
         overall = r.overall,
     );
+    s.push_str(r#"</div><div class="tabs"><button type="button" data-view="recording">Recording</button><button type="button" data-view="performance">Performance</button></div>"#);
+    // The recording: what it looked like and what to make of it.
+    let _ = write!(s, r#"<div class="recording"><h3>On the score</h3><div class="score">{}</div>"#, t.score_svg);
+    let _ = write!(
+        s,
+        r#"<h3>How it went</h3><p class="what">A dot is a note that was hit (above the line: early, below: late), a cross a missed note, a diamond an extra hit.</p><div class="wide">{}</div>"#,
+        timeline_svg(t)
+    );
+    if !r.feedback.is_empty() {
+        s.push_str("<h3>Feedback</h3><ul>");
+        for f in &r.feedback {
+            let _ = write!(s, "<li>{}</li>", escape(f));
+        }
+        s.push_str("</ul>");
+    }
+    // The performance: the figures and the timing.
+    s.push_str(r#"</div><div class="performance"><div class="head">"#);
     let tiles = [
         ("Note accuracy", format!("{:.0}%", r.accuracy * 100.0)),
         ("Average offset", format!("{:+.0} ms", r.mean_dt_ms)),
@@ -276,12 +307,7 @@ fn section(s: &mut String, t: &TakePage) {
     for (name, value) in tiles {
         let _ = write!(s, r#"<div class="tile"><span>{name}</span><b>{value}</b></div>"#);
     }
-    let _ = write!(s, r#"</div><h3>On the score</h3><div class="score">{}</div>"#, t.score_svg);
-    let _ = write!(
-        s,
-        r#"<h3>How it went</h3><p class="what">A dot is a note that was hit (above the line: early, below: late), a cross a missed note, a diamond an extra hit.</p><div class="wide">{}</div>"#,
-        timeline_svg(t)
-    );
+    s.push_str("</div>");
     let _ = write!(s, r#"<h3>Timing distribution</h3><div class="wide">{}</div>"#, histogram_svg(r, t.window_ms));
     s.push_str("<h3>Per instrument</h3><div class=\"wide\"><table><tr><th>Instrument</th><th>Expected</th><th>Hit</th><th>Missed</th><th>Wrong pad</th><th>Extra</th><th>Offset</th><th>Velocity</th></tr>");
     for (lane, ls) in &r.lanes {
@@ -302,16 +328,9 @@ fn section(s: &mut String, t: &TakePage) {
         );
     }
     s.push_str("</table></div>");
-    if !r.feedback.is_empty() {
-        s.push_str("<h3>Feedback</h3><ul>");
-        for f in &r.feedback {
-            let _ = write!(s, "<li>{}</li>", escape(f));
-        }
-        s.push_str("</ul>");
-    }
     let _ = write!(
         s,
-        r#"<details><summary>Settings and every note</summary><p><a download="take_{}.csv" href="{}">Save as CSV (for a spreadsheet)</a></p><pre>{}</pre></details></section>"#,
+        r#"<details><summary>Settings and every note</summary><p><a download="take_{}.csv" href="{}">Save as CSV (for a spreadsheet)</a></p><pre>{}</pre></details></div></section>"#,
         t.number,
         data_url("text/csv", &t.csv),
         escape(&t.text)
@@ -332,7 +351,21 @@ nav a span{display:block;font-size:12px;color:#777}nav a em{float:right;font-sty
 table{border-collapse:collapse}td,th{padding:4px 10px;border-bottom:1px solid #e5e5e5;text-align:left;white-space:nowrap}\
 pre{background:#f4f6f9;padding:10px;overflow:auto;font-size:12px}summary{cursor:pointer;margin-top:16px}\
 @media(max-width:760px),print{body{display:block}nav{position:static;height:auto;border-right:0}}\
-@media print{details{display:none}section{break-before:page}}";
+.tabs{display:none;gap:4px;border-bottom:2px solid #e0e4ea;margin:14px 0 4px}body.js .tabs{display:flex}\
+.tabs button{font:inherit;color:inherit;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;background:none;padding:8px 18px;cursor:pointer}\
+body:not(.perf) button[data-view=recording],body.perf button[data-view=performance]{border-bottom-color:#3d8bfd;font-weight:700}\
+body.js section:not(.on),body.js:not(.perf) .performance,body.js.perf .recording{display:none}body.js nav a.on{background:#e3edff;outline:2px solid #3d8bfd}\
+@media print{details,.tabs{display:none!important}section{break-before:page}body.js section,body.js .recording,body.js .performance{display:block!important}}";
+
+/// Shows one take at a time, and one of its two views. Without it the page shows everything.
+const SCRIPT: &str = "document.body.classList.add('js');\
+function show(id){var s=document.getElementById(id)||document.querySelector('section');if(!s)return;\
+document.querySelectorAll('section').forEach(function(x){x.classList.toggle('on',x===s)});\
+document.querySelectorAll('nav a').forEach(function(a){a.classList.toggle('on',a.getAttribute('href')==='#'+s.id)})}\
+document.addEventListener('click',function(e){var a=e.target.closest('a[href^=\"#take\"]'),b=e.target.closest('button[data-view]');\
+if(a){e.preventDefault();show(a.getAttribute('href').slice(1));document.querySelector('main').scrollIntoView()}\
+if(b)document.body.classList.toggle('perf',b.dataset.view==='performance')});\
+show(location.hash.slice(1));";
 
 /// The takes by score or rudiment, and under each the recordings with their passes, everything in
 /// the order it first appears.
@@ -356,8 +389,9 @@ fn entry(s: &mut String, t: &TakePage) {
     let r = t.report;
     let _ = write!(
         s,
-        r##"<a href="#take{n}"><em style="color:{c}">{overall:.0} {letter}</em><b>Take {n}</b><span>{what} · {bpm:.0} BPM</span><span>{accuracy:.0}% · {mean:+.0} ± {std:.0} ms · {extra} extra</span>{strip}</a>"##,
+        r##"<a href="#take{n}"><em style="color:{c}">{overall:.0} {letter}</em><b>{name}</b><span>{what} · {bpm:.0} BPM</span><span>{accuracy:.0}% · {mean:+.0} ± {std:.0} ms · {extra} extra</span>{strip}</a>"##,
         n = t.number,
+        name = t.pass.map_or_else(|| take_name(t.run, None), |p| format!("Take {p}")),
         c = rating_colour(r.overall),
         overall = r.overall,
         letter = escape(r.letter()),
@@ -382,14 +416,15 @@ pub fn takes_html(version: &str, written: &str, takes: &[TakePage]) -> String {
     for (title, runs) in &groups {
         let _ = write!(s, "<h3>{}</h3>", escape(title));
         for passes in runs {
-            if passes.len() > 1 {
+            let framed = passes.iter().any(|p| p.pass.is_some());
+            if framed {
                 let mean = passes.iter().map(|p| p.report.overall).sum::<f64>() / passes.len() as f64;
-                let _ = write!(s, r#"<div class="run"><p>{} passes of one recording · mean {mean:.0}</p>"#, passes.len());
+                let _ = write!(s, r#"<div class="run"><p>Recording {} · {} passes · mean {mean:.0}</p>"#, passes[0].run, passes.len());
             }
             for t in passes {
                 entry(&mut s, t);
             }
-            if passes.len() > 1 {
+            if framed {
                 s.push_str("</div>");
             }
         }
@@ -406,7 +441,7 @@ pub fn takes_html(version: &str, written: &str, takes: &[TakePage]) -> String {
     for t in groups.iter().flat_map(|(_, runs)| runs).flatten() {
         section(&mut s, t);
     }
-    s.push_str("</main></body></html>\n");
+    let _ = writeln!(s, "</main><script>{SCRIPT}</script></body></html>");
     s
 }
 
@@ -428,6 +463,7 @@ mod tests {
             what: "measures 1–1".into(),
             bpm: 100.0,
             run,
+            pass: (run == 1).then(|| number - 1),
             report: &report,
             marks: vec![Mark { t: 0.0, lane: Lane::Snare, grade: Some(Grade::Missed), dt_ms: None }],
             bars: vec![(0.0, "1".into())],
@@ -440,12 +476,14 @@ mod tests {
         for n in 1..=3 {
             assert!(page.contains(&format!("<section id=\"take{n}\">")));
         }
-        assert_eq!(page.matches("2 passes of one recording").count(), 1);
+        assert_eq!(page.matches("Recording 1 · 2 passes").count(), 1);
+        assert!(page.contains("<h2>Recording 1 · take 0 ·") && page.contains("<h2>Recording 2 ·"), "passes count from 0");
+        assert_eq!(page.matches("data-view=\"performance\">Performance").count(), 3, "two tabs on each take");
         let side = &page[page.find("<nav").unwrap()..page.find("</nav>").unwrap()];
         for n in 1..=3 {
             assert!(side.contains(&format!("href=\"#take{n}\"")), "take {n} is listed at the side");
         }
-        assert!(!page.contains("<script>") && page.contains("&lt;script&gt;&quot;A&amp;B&quot;"));
+        assert!(!page.contains("<script>\"") && page.contains("&lt;script&gt;&quot;A&amp;B&quot;"));
         assert!(page.contains("a &lt;text&gt;") && page.contains("data:text/csv;charset=utf-8,a%2Cb%0A"));
         assert!(!page.contains("http"), "the page needs no network");
     }

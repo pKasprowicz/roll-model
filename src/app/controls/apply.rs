@@ -80,7 +80,7 @@ impl DrumApp {
         let along = |i: usize| if measures > 1 { i as f32 / (measures - 1) as f32 } else { 0.0 };
         let tempo = if self.tempo_is_metronome() { limits::METRO_BPM.unit(c.metro_bpm) } else { self.practice.tempo.position() };
         let mut s = State {
-            record: self.take_running(),
+            record: self.recording(),
             listen: self.playback.is_listening(),
             click: o.click,
             looping: o.passes.is_repeating(),
@@ -118,7 +118,7 @@ impl DrumApp {
 
     /// Whether a change of tempo, range or score is allowed now; says why not.
     pub(super) fn unlocked(&mut self) -> bool {
-        if self.take_running() {
+        if self.recording() {
             self.view.status = "Locked while a take is recording.".into();
             return false;
         }
@@ -145,7 +145,7 @@ impl DrumApp {
         if !self.allowed_now(action) {
             return;
         }
-        let running = self.take_running();
+        let running = self.recording();
         match action {
             Action::Record if running => self.stop_take(crate::app::take::StopReason::Aborted),
             Action::Record if self.practice.score.is_some() => self.start_take(),
@@ -198,9 +198,11 @@ impl DrumApp {
             Action::PrevRudiment => self.step_rudiment(-1),
             Action::NextRudiment => self.step_rudiment(1),
             Action::DiscardTake => {
-                if let Some(take) = self.practice.take.take() {
-                    self.history.discard(take.number());
-                    self.view.status = format!("Take {} discarded.", take.number());
+                if let Some(number) = self.practice.take.as_ref().map(|t| t.number()) {
+                    let name = self.take_name(number);
+                    self.practice.take = None;
+                    self.history.delete(&[number]);
+                    self.view.status = format!("{name} discarded.");
                 }
             }
             Action::OpenScore => {

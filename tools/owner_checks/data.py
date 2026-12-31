@@ -429,19 +429,37 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "the candidate 0.11.0-rc.3; the V31 helps",
+    "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "a develop build after 0.11.0-rc.3; the V31 helps",
     "10 min", "closing FEAT-12",
-    "<p><b>What changed.</b> Results lists the takes of the session at the side, by exercise, the passes of one recording framed together; a "
-    "click shows the report, a chart along the time of the take and its score as you played it. Ticked takes are exported as one HTML page, with the takes listed at its side.</p>",
-    ["A build made after this feature; record one take, then 3 passes, then a take on a rudiment."],
+    "<p><b>What changed.</b> Results lists the takes of the session at the side, by exercise, the passes of one recording framed together and counted from 0; a "
+    "click shows the report, a chart along the time of the take and the recorded measures as you played them. Takes and recordings can be deleted. "
+    "Ticked takes are exported as one HTML page: a list at its side, one take at a time, in two tabs.</p>",
+    ["A build made after 0.11.0-rc.3; record one take, then 3 passes of two measures, then a take on a rudiment."],
     [page("Steps", [
         step("list", "Open <b>Results</b>.", "The list is at the side, by exercise; the 3 passes are framed together with their mean.", [attach("list_shot", "Screenshot of the list")]),
-        step("pick", "Click an older take.", "The figures, the chart and the score are those of that take, also after you changed tab or score."),
+        step("pick", "Click an older take.", "The figures, the chart and the score are those of that take (only the recorded measures), also after you changed tab or score."),
+        step("delete", "Fold and unfold a recording; delete one of its takes, then a whole recording (🗑, then <i>Delete?</i>).",
+             "Folding hides its takes; after a delete the takes left are numbered from 0; the deleted ones are gone from every tab."),
         step("chart", "Hover marks in the chart.", "Instrument, grade and offset; early is above the line, late below.", [attach("chart_shot", "Screenshot of the chart")]),
         step("export", "Tick the framed passes and one other take, press <b>Export</b>, open the file in a browser.",
-             "One page: the ratings side by side, then each take with its score as played and the charts.",
+             "One page: clicking a take in its list shows only that take; <i>Recording</i> and <i>Performance</i> switch its two views.",
              [attach("export_file", "The exported page")]),
         step("want", "Should the history be kept between sessions, and is anything missing from the picture?", None,
              [txt("want_view", "Your view", long=True)], status=False),
+    ])],
+))
+
+CHECKS.append(check(
+    "A10", "A. The current build", "Tap'n'go between passes", ["–"], "a develop build after 0.11.0-rc.3; the V31",
+    "5 min", "closing FEAT-13",
+    "<p><b>What changed.</b> With <i>tap'n'go</i> on, a recording of several passes waits after each one until a pad is hit.</p>",
+    ["Connect the V31; on <b>Score</b> pick two measures, set passes 3 and switch <b>tap'n'go</b> on."],
+    [page("Steps", [
+        step("wait", "Record and play the first pass.", "It stops after the pass; a strip above the status line asks for a tap and covers nothing of the score."),
+        step("tap", "Hit one pad once.", "The next pass starts with its count-in; the tap is not graded as a note."),
+        step("ring", "Let a cymbal ring, or play one stroke too many right after a pass.", "It does not start the next pass by itself."),
+        step("stop", "At a wait, press <b>Stop</b> (or Esc).", "The recording ends; the status line says how many passes were recorded."),
+        step("tapview", "Is the wait long or short enough before a tap counts, and is the notice where you see it?", None,
+             [txt("tap_view", "Your view", long=True)], status=False),
     ])],
 ))

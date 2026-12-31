@@ -311,10 +311,14 @@ impl DrumApp {
     }
 
     fn handle_event(&mut self, ev: RawEvent) {
-        self.learn_note(ev);
+        let learned = self.learn_note(ev);
         let lane = self.cfg.note_map.lane(ev.note).map(|l| l.by_hihat_pedal(ev.hihat, self.cfg.hihat_cc_max));
         self.midi.show_on_monitor(ev, lane, MONITOR_LINES);
         self.record_calibration_hit(ev);
+        // While a recording waits, any pad says go on, and is no note of a take.
+        if !learned && self.tap_to_go(ev.at) {
+            return;
+        }
         if let Some(lane) = lane {
             // A hit that belongs to the start trigger is no note of the take it starts.
             if self.handle_trigger(lane, ev.at) {
@@ -325,12 +329,15 @@ impl DrumApp {
     }
 
     /// MIDI-learn: the note now belongs to the lane that was waiting for one, and to no other.
-    fn learn_note(&mut self, ev: RawEvent) {
+    /// `true` when the hit was taken for that.
+    fn learn_note(&mut self, ev: RawEvent) -> bool {
         if let Some(lane) = self.midi.take_learning() {
             self.cfg.note_map.assign(ev.note, lane);
             self.midi.forget_note_texts();
             self.view.status = format!("Note {} ({}) mapped to {}", ev.note, midi::note_name(ev.note), lane.label());
+            return true;
         }
+        false
     }
 
     fn record_calibration_hit(&mut self, ev: RawEvent) {
@@ -484,6 +491,47 @@ impl DrumApp {
     }
 
     // ---------------------------------------------------------------- takes
+
+    /// What the take with this number is called: kept in the history, or the one being recorded.
+    fn take_name(&self, number: usize) -> String {
+        let (run, pass) = match self.history.takes.iter().find(|t| t.take.number() == number) {
+            Some(past) => (past.run, self.history.pass_of(past)),
+            None => {
+                let run = self.history.runs;
+                let multi = self.practice.run.as_ref().is_some_and(take::Run::is_multi);
+                (run, multi.then(|| self.history.takes.iter().filter(|t| t.run == run).count()))
+            }
+        };
+        crate::html_export::take_name(run, pass)
+    }
+
+    /// Says that a recording waits for a tap (tap'n'go). It has a strip of its own above the status
+    /// line, so it never lies over the score.
+    fn tap_to_go_notice(&mut self, ctx: &egui::Context) {
+        let Some(done) = self.waiting_run().map(take::Run::done_text) else { return };
+        egui::TopBottomPanel::bottom("tap_n_go").show_separator_line(false).show(ctx, |ui| {
+            ui.vertical_centered(|ui| {
+                egui::Frame::popup(ui.style()).stroke(egui::Stroke::new(2.0_f32, theme::ACCENT)).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(format!("⏸ {done} — tap any pad to go on")).size(18.0).strong());
+                        if ui.button("⏹ Stop (Esc)").clicked() {
+                            self.press(Action::Stop);
+                        }
+                    });
+                });
+            });
+        });
+    }
+
+    /// Takes takes out of the session, also from the tab that still shows one of them.
+    fn delete_takes(&mut self, numbers: &[usize]) {
+        self.history.delete(numbers);
+        for practice in [&mut self.practice, &mut self.parked] {
+            if practice.take.as_ref().is_some_and(|t| !t.is_running() && numbers.contains(&t.number())) {
+                practice.take = None;
+            }
+        }
+    }
 
     // -------------------------------------------------------------- listen
 
@@ -671,6 +719,8 @@ impl DrumApp {
                 }
             });
         });
+        // After the status line, so above it: the first bottom panel is the lowest.
+        self.tap_to_go_notice(ctx);
         egui::CentralPanel::default().show(ctx, |ui| match self.view.tab {
             Tab::Home => egui::ScrollArea::vertical().show(ui, |ui| self.welcome_panel(ui)).inner,
             Tab::Score => self.score_tab(ui),

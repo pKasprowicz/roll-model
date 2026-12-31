@@ -104,6 +104,8 @@ pub struct LayoutOpts {
     pub align_bar: usize,
     /// A bar that ends with a pause is the last of its row.
     pub break_at_pause: bool,
+    /// Show only these measures (inclusive), as a take's report does; `None` shows the whole score.
+    pub only: Option<(usize, usize)>,
 }
 
 pub fn grade_color(g: Grade) -> Color32 {
@@ -124,6 +126,7 @@ pub fn status_color(s: HitStatus, neutral: Color32) -> Color32 {
     }
 }
 
+#[derive(Clone, Copy)]
 struct MeasurePos {
     x0: f32,
     pad: f32,
@@ -194,6 +197,11 @@ fn layout(score: &Score, width: f32, zoom: f32, opts: LayoutOpts) -> SystemLayou
     let line_w = (width - LEFT - RIGHT_MARGIN).max(200.0);
     let align = (opts.align_bar >= 1 && opts.align_bar <= n).then(|| opts.align_bar - 1);
     let fixed = opts.bars_per_row > 0;
+    // The first measure shown and the one after the last.
+    let (lo, end) = match opts.only {
+        Some((a, b)) if n > 0 => (a.min(n - 1), b.clamp(a.min(n - 1), n - 1) + 1),
+        _ => (0, n),
+    };
     let mut fit_bars = None;
     let mut systems: Vec<(usize, usize)> = Vec::new();
     let ppq;
@@ -211,12 +219,13 @@ fn layout(score: &Score, width: f32, zoom: f32, opts: LayoutOpts) -> SystemLayou
             fit_bars = Some(k);
         }
         ppq = per_quarter(k).max(4.0);
-        systems = fixed_rows(n, k, align, &pauses);
+        let align = align.and_then(|a| a.checked_sub(lo));
+        systems = fixed_rows(end - lo, k, align, pauses.get(lo..).unwrap_or_default()).into_iter().map(|(a, b)| (a + lo, b + lo)).collect();
     } else {
         ppq = 56.0 * zoom;
-        let mut start = 0usize;
+        let mut start = lo;
         let mut w = 0.0f32;
-        for (i, m) in score.measures().iter().enumerate() {
+        for (i, m) in score.measures().iter().enumerate().take(end).skip(lo) {
             let mw = m.len_q.0 as f32 * ppq + 2.0 * MEASURE_PAD;
             let after_pause = i > 0 && pauses.get(i - 1).copied().unwrap_or(false);
             if i > start && (w + mw > line_w || align == Some(i) || after_pause) {
@@ -226,9 +235,10 @@ fn layout(score: &Score, width: f32, zoom: f32, opts: LayoutOpts) -> SystemLayou
             }
             w += mw;
         }
-        systems.push((start, n));
+        systems.push((start, end));
     }
-    let mut measures = Vec::with_capacity(n);
+    // One for every measure of the score; those not shown stay empty.
+    let mut measures = vec![MeasurePos { x0: LEFT, pad: 0.0, w: 0.0, px_per_q: 1.0 }; n];
     let last = systems.len().saturating_sub(1);
     for (si, (a, b)) in systems.iter().enumerate() {
         let natural: f32 = (*a..*b).map(|i| score.measures()[i].len_q.0 as f32 * ppq + 2.0 * MEASURE_PAD).sum();
@@ -246,10 +256,9 @@ fn layout(score: &Score, width: f32, zoom: f32, opts: LayoutOpts) -> SystemLayou
             1.0
         };
         let mut x = LEFT;
-        for i in *a..*b {
-            let m = &score.measures()[i];
+        for (i, m) in score.measures().iter().enumerate().take(*b).skip(*a) {
             let mw = (m.len_q.0 as f32 * ppq + 2.0 * MEASURE_PAD) * stretch;
-            measures.push(MeasurePos { x0: x, pad: MEASURE_PAD * stretch, w: mw, px_per_q: ppq * stretch });
+            measures[i] = MeasurePos { x0: x, pad: MEASURE_PAD * stretch, w: mw, px_per_q: ppq * stretch };
             x += mw;
         }
     }
@@ -639,16 +648,18 @@ impl Rows {
 
 /// The played notes of each measure (one played before the start belongs to the first, one long
 /// after the end to none).
-fn played_by_measure(score: &Score, played: &[PlayedNote]) -> Vec<Vec<usize>> {
+fn played_by_measure(score: &Score, played: &[PlayedNote], only: Option<(usize, usize)>) -> Vec<Vec<usize>> {
+    // With part of the score shown, a hit just outside it (an early first note) stays with its edge.
+    let shown = |mi: usize| only.map_or(mi, |(a, b)| mi.clamp(a, b.max(a)).min(score.measures().len() - 1));
     let mut by_measure: Vec<Vec<usize>> = vec![Vec::new(); score.measures().len()];
     for (i, pn) in played.iter().enumerate() {
         if let Some(mi) = score.measure_at(Quarters(pn.q)) {
             let m = &score.measures()[mi];
             if pn.q < m.end_q().0 + m.len_q.0 * 0.5 || mi + 1 < score.measures().len() {
-                by_measure[mi].push(i);
+                by_measure[shown(mi)].push(i);
             }
         } else if pn.q < 0.0 {
-            by_measure[0].push(i);
+            by_measure[shown(0)].push(i);
         }
     }
     by_measure
@@ -734,7 +745,7 @@ pub fn show(ui: &mut Ui, view: &ScoreView, cache: &mut ScoreCache) -> ViewOutput
         },
         origin: response.rect.min,
         hover: response.hover_pos(),
-        played_by_measure: played_by_measure(score, view.played),
+        played_by_measure: played_by_measure(score, view.played, view.layout.only),
         d: derived,
     };
     let clip = painter.clip_rect();
@@ -790,7 +801,7 @@ fn draw_system(f: &Frame, rows: &Rows, bars: (usize, usize), hover_text: &mut Op
 
     // Practice range highlight
     for (mi, mp) in lay.measures.iter().enumerate().take(b).skip(a) {
-        if mi >= view.range.0 && mi <= view.range.1 {
+        if view.layout.only.is_none() && mi >= view.range.0 && mi <= view.range.1 {
             let r = Rect::from_min_max(pos2(f.origin.x + mp.x0, rows.y0 + 14.0), pos2(f.origin.x + mp.x0 + mp.w, rows.vel_base + 4.0));
             painter.rect_filled(r, 0.0, ACCENT.gamma_multiply(HOVER_WASH));
         }
@@ -842,7 +853,10 @@ fn draw_measure_marks(f: &Frame, rows: &Rows, mi: usize) {
     let mx1 = mx0 + mp.w;
 
     painter.text(pos2(mx0 + 2.0, rows.y0 + 14.0), Align2::LEFT_TOP, &m.number, FontId::proportional(9.0), cv.weak);
-    if mi == 0 || score.measures()[mi - 1].beats != m.beats || score.measures()[mi - 1].beat_type != m.beat_type {
+    if f.lay.systems.first().is_some_and(|s| s.0 == mi)
+        || score.measures()[mi - 1].beats != m.beats
+        || score.measures()[mi - 1].beat_type != m.beat_type
+    {
         painter.text(
             pos2(mx0 + 14.0, rows.y0 + 14.0),
             Align2::LEFT_TOP,
@@ -986,7 +1000,8 @@ mod tests {
     }
 
     const W: f32 = 1300.0;
-    const FIXED: fn(usize, usize) -> LayoutOpts = |bars_per_row, align_bar| LayoutOpts { bars_per_row, align_bar, break_at_pause: false };
+    const FIXED: fn(usize, usize) -> LayoutOpts =
+        |bars_per_row, align_bar| LayoutOpts { bars_per_row, align_bar, break_at_pause: false, only: None };
 
     fn width_of(lay: &SystemLayout, bar: usize) -> f32 {
         lay.measures[bar].w
@@ -1063,6 +1078,18 @@ mod tests {
         assert!(biggest < 1.5, "the biggest step is {biggest} px for 0.01 of a quarter");
         // The last bar of a row (or of the score) has no next bar to arrive at.
         assert_eq!(x(2, 3.99, false), lay.x_of(&score, 2, 3.99));
+    }
+
+    #[test]
+    fn only_the_asked_measures_are_laid_out() {
+        let score = score_of(&[4.0; 8]);
+        for bars_per_row in [0, 2] {
+            let opts = LayoutOpts { bars_per_row, only: Some((2, 4)), ..LayoutOpts::default() };
+            let lay = layout(&score, 4000.0, 1.0, opts);
+            assert_eq!((lay.systems.first().unwrap().0, lay.systems.last().unwrap().1), (2, 5), "{bars_per_row} per row");
+            assert_eq!(lay.measures.len(), 8);
+            assert_eq!(lay.measures[2].x0, LEFT, "the first one shown starts the row");
+        }
     }
 
     #[test]

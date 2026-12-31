@@ -18,7 +18,10 @@ use crate::units::{Quarters, Seconds};
 
 use super::history::PastTake;
 use super::take::{signed_secs, Plan, Run, Shown, StopReason, Take};
-use super::{Calibration, DrumApp, Listen, ListenKey, Source, CLEAN_TAKE, RESTART_DELAY};
+use super::{Calibration, DrumApp, Listen, ListenKey, Source, Tab, CLEAN_TAKE, RESTART_DELAY};
+
+/// How long after a pass a hit is not yet taken as the tap that starts the next one.
+const TAP_GUARD: Duration = Duration::from_millis(700);
 
 /// Whether Listen begins with the count-in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -492,6 +495,7 @@ impl DrumApp {
         if r.evaluated == 0 {
             return TakeOutcome::NothingDue;
         }
+        let number = take.number();
         let score = self.practice.score.as_ref();
         let bpm = score.map_or(0.0, |s| take.bpm(s));
         let range = if take.window() == Window::Adaptive {
@@ -503,9 +507,8 @@ impl DrumApp {
         if let Some(run) = self.practice.run.as_mut() {
             run.record(r.overall);
         }
-        let summary = format!(
-            "Take {}: {:.0} ({}) — accuracy {:.0}%, timing {:+.0} ± {:.0} ms, {} missed, {} extra",
-            take.number(),
+        let figures = format!(
+            "{:.0} ({}) — accuracy {:.0}%, timing {:+.0} ± {:.0} ms, {} missed, {} extra",
             r.overall,
             r.letter(),
             r.accuracy * 100.0,
@@ -527,10 +530,12 @@ impl DrumApp {
             count_in_bars: o.count_in_bars,
             click: o.click,
             run: self.history.runs,
+            multi: self.practice.run.as_ref().is_some_and(Run::is_multi),
         });
         if let Some(past) = past {
             self.history.push(past);
         }
+        let summary = format!("{}: {figures}", self.take_name(number));
         TakeOutcome::Graded { summary, clean_bpm: clean.then_some(bpm) }
     }
 
@@ -548,6 +553,12 @@ impl DrumApp {
     pub(super) fn go_on_with_the_run(&mut self, graded_before: usize) {
         let Some(run) = self.practice.run.as_ref() else { return };
         if run.finished() > graded_before && run.wants_more() {
+            if self.opts().tap_n_go {
+                if let Some(run) = self.practice.run.as_mut() {
+                    run.wait(Instant::now());
+                }
+                return;
+            }
             self.begin_take();
             if self.take_running() {
                 return;
@@ -558,6 +569,38 @@ impl DrumApp {
                 self.view.status = line;
             }
         }
+    }
+
+    /// Whether a recording is going on: a take records, or its run waits for a hit (tap'n'go).
+    pub(super) fn recording(&self) -> bool {
+        self.take_running() || self.waiting_run().is_some()
+    }
+
+    /// The run that waits for a hit before its next pass.
+    pub(super) fn waiting_run(&self) -> Option<&Run> {
+        self.practice.run.as_ref().filter(|r| r.waiting_since().is_some())
+    }
+
+    /// A hit at `at` while a run waits starts its next pass. `true` when the hit was taken by the
+    /// wait, also one so soon after the pass that it is its last stroke ringing on.
+    pub(super) fn tap_to_go(&mut self, at: Instant) -> bool {
+        let Some(since) = self.waiting_run().and_then(Run::waiting_since) else { return false };
+        if at.saturating_duration_since(since) < TAP_GUARD {
+            return true;
+        }
+        if let Some(run) = self.practice.run.as_mut() {
+            run.go_on();
+        }
+        // Back to where it is played, if another tab was looked at meanwhile.
+        self.show_tab(match self.source {
+            Source::Score => Tab::Score,
+            Source::Rudiments => Tab::Rudiments,
+        });
+        self.begin_take();
+        if !self.take_running() {
+            self.practice.run = None;
+        }
+        true
     }
 
     pub(super) fn start_calibration(&mut self) {

@@ -110,6 +110,8 @@ pub struct PracticeOpts {
     pub listen_count_in: bool,
     /// How many times Listen goes through the selected measures before it stops.
     pub passes: Passes,
+    /// Between the passes of a recording, wait for a hit on any pad before the next one begins.
+    pub tap_n_go: bool,
     /// Listen with the loop on raises the tempo by `ramp_percent` (points of the written tempo,
     /// 0 = off) every `ramp_passes` passes.
     pub ramp_percent: u32,
@@ -131,6 +133,7 @@ impl Default for PracticeOpts {
             count_in_bars: 1,
             listen_count_in: true,
             passes: Passes::ONCE,
+            tap_n_go: false,
             ramp_percent: 0,
             ramp_passes: 2,
             zoom: 1.0,
@@ -731,6 +734,7 @@ const KEYS: &[Key] = &[
     key!("ramp_percent", c.score.ramp_percent, within(limits::RAMP_PERCENT)),
     key!("ramp_passes", c.score.ramp_passes, within(limits::RAMP_PASSES)),
     key!("passes", c.score.passes, PassesName),
+    key!("tap_n_go", c.score.tap_n_go, Flag),
     key!("keep_awake", c.keep_awake, Flag),
     key!("click_audio", c.click_audio, Flag),
     key!("click_volume", c.score.click_volume, within(limits::CLICK_VOLUME)),
@@ -773,6 +777,7 @@ const KEYS: &[Key] = &[
     key!("rudiment_ramp_percent", c.rudiments.ramp_percent, within(limits::RAMP_PERCENT)),
     key!("rudiment_ramp_passes", c.rudiments.ramp_passes, within(limits::RAMP_PASSES)),
     key!("rudiment_passes", c.rudiments.passes, PassesName),
+    key!("rudiment_tap_n_go", c.rudiments.tap_n_go, Flag),
     key!("rudiment_click_volume", c.rudiments.click_volume, within(limits::CLICK_VOLUME)),
     key!("rudiment_zoom", c.rudiments.zoom, within(limits::ZOOM)),
     key!("rudiment_bars_per_row", c.rudiments.bars_per_row, within(limits::BARS_PER_ROW)),

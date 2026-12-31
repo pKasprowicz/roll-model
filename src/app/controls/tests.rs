@@ -508,7 +508,7 @@ fn one_pass_records_one_take_as_before() {
     assert!(!app.view.status.contains("pass"), "{}", app.view.status);
     finish_pass(&mut app);
     assert!(!app.take_running());
-    assert!(app.view.status.starts_with("Take 1:"), "{}", app.view.status);
+    assert!(app.view.status.starts_with("Recording 1:"), "{}", app.view.status);
 }
 
 #[test]
@@ -526,7 +526,7 @@ fn the_report_of_a_take_names_the_build_the_take_the_sound_and_the_grading() {
         "== Program\nVersion: ",
         "Build: ",
         "Written (UTC): 20",
-        "== Take\nTake: 1",
+        "== Take\nTake: Recording 1",
         "Tempo: ",
         "== Sound\nAudio output: ",
         "Latency compensation: 45 ms",
@@ -571,4 +571,32 @@ fn the_click_controls_change_the_settings_of_the_tab_that_is_open() {
     app.set(Action::ClickVolume, 1.0);
     assert_eq!(app.cfg.metro_volume, 1.0);
     assert_eq!((app.cfg.score.click_volume, app.cfg.rudiments.click_volume), (0.5, 0.5), "the metronome has its own volume");
+}
+
+#[test]
+fn with_tap_n_go_the_recording_waits_after_a_pass_for_a_hit_or_a_stop() {
+    use crate::config::Passes;
+    let mut app = app_with_score();
+    app.cfg.score.passes = Passes::Count(3);
+    app.cfg.score.tap_n_go = true;
+    app.press(Action::Record);
+    finish_pass(&mut app);
+    assert!(!app.take_running() && app.recording(), "it waits");
+    assert!(!app.unlocked(), "tempo and range stay locked");
+    let now = std::time::Instant::now();
+    assert!(app.tap_to_go(now), "the last stroke ringing on is swallowed");
+    assert!(!app.take_running());
+    app.handle_event(crate::midi::RawEvent {
+        at: now + std::time::Duration::from_secs(2),
+        note: 38,
+        velocity: 90,
+        channel: 10,
+        hihat: None,
+    });
+    assert!(app.take_running(), "a hit starts the next pass");
+    assert!(app.practice.take.as_ref().unwrap().hits().is_empty(), "and is not a note of it");
+    finish_pass(&mut app);
+    app.press(Action::Record);
+    assert!(!app.recording() && app.practice.run.is_none(), "the Record button stops while it waits");
+    assert!(app.view.status.starts_with("Stopped after 2 of 3 passes"), "{}", app.view.status);
 }

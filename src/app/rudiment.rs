@@ -77,7 +77,7 @@ impl DrumApp {
     /// Builds the score of the chosen rudiment unless that is what is there already. A take
     /// that is recording keeps the score it began with.
     pub(super) fn ensure_rudiment(&mut self) {
-        if self.source != Source::Rudiments || self.take_running() {
+        if self.source != Source::Rudiments || self.recording() {
             return;
         }
         let r = self.rudiment();
@@ -193,7 +193,7 @@ impl DrumApp {
     }
 
     pub(super) fn rudiments_tab(&mut self, ui: &mut egui::Ui) {
-        let running = self.take_running();
+        let running = self.recording();
         let picked = ui
             .scope(|ui| {
                 widgets::roomy(ui);

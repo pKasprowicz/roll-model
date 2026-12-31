@@ -28,7 +28,7 @@ pub(super) fn score_svg(score: &Score, take: &Take, break_at_pause: bool) -> Str
         range: take.measures(),
         zoom: 1.0,
         follow: false,
-        layout: LayoutOpts { bars_per_row: 0, align_bar: 0, break_at_pause },
+        layout: LayoutOpts { bars_per_row: 0, align_bar: 0, break_at_pause, only: Some(take.measures()) },
     };
     // Tall enough for the longest score: what is outside the screen is not drawn.
     let screen = egui::Rect::from_min_size(Pos2::ZERO, egui::vec2(WIDTH, 100_000.0));
@@ -41,11 +41,15 @@ pub(super) fn score_svg(score: &Score, take: &Take, break_at_pause: bool) -> Str
             }
         });
     });
-    let (w, h) = (area.width(), area.height());
+    // As wide as what is drawn: a short range fills only the start of the row.
+    let right = output.shapes.iter().map(|c| c.shape.visual_bounding_rect().right()).fold(area.left(), f32::max);
+    let (w, h) = ((right - area.left() + 8.0).min(area.width()), area.height());
+    // The page scales it to its width, but not a single bar to the size of a poster.
     let mut s = format!(
-        r#"<svg width="{w:.0}" height="{h:.0}" viewBox="{:.0} {:.0} {w:.0} {h:.0}" font-family="system-ui,sans-serif">"#,
+        r#"<svg width="{w:.0}" height="{h:.0}" viewBox="{:.0} {:.0} {w:.0} {h:.0}" style="max-width:{:.0}px" font-family="system-ui,sans-serif">"#,
         area.left(),
-        area.top()
+        area.top(),
+        w * 1.6
     );
     for clipped in &output.shapes {
         shape(&mut s, &clipped.shape);
