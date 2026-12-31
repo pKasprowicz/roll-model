@@ -450,7 +450,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A10", "A. The current build", "Tap'n'go between passes", ["–"], "a develop build after 0.11.0-rc.3; the V31",
+    "A10", "A. The current build", "Tap'n'go between passes", ["#120"], "a develop build after 0.11.0-rc.3; the V31",
     "5 min", "closing FEAT-13",
     "<p><b>What changed.</b> With <i>tap'n'go</i> on, a recording of several passes waits after each one until a pad is hit.</p>",
     ["Connect the V31; on <b>Score</b> pick two measures, set passes 3 and switch <b>tap'n'go</b> on."],
