@@ -3,7 +3,7 @@
 use std::ops::RangeInclusive;
 
 use egui::emath::Numeric;
-use egui::{vec2, Color32, Response, RichText, Ui, Vec2};
+use egui::{vec2, Color32, Rect, Response, RichText, Ui, Vec2};
 
 use crate::config::Passes;
 
@@ -96,24 +96,54 @@ impl<'a, N: Numeric> Slider<'a, N> {
     }
 
     pub fn show(self, ui: &mut Ui) -> Response {
-        let Slider { caption, value, range, suffix, step, zero_text } = self;
-        let (lo, hi) = (range.start().to_f64(), range.end().to_f64());
-        // Show only as many decimals as the step needs ("100%", not "100.0%").
-        let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil().clamp(0.0, 6.0) as usize };
+        let caption = self.caption;
         let group = ui.horizontal(|ui| {
             if !caption.is_empty() {
                 ui.label(caption);
             }
-            let mut slider = egui::Slider::new(value, range).suffix(suffix).max_decimals(decimals);
-            if let Some(zero) = zero_text {
-                let zero = zero.to_string();
-                slider = slider.custom_formatter(move |n, _| if n == 0.0 { zero.clone() } else { format!("{n}") });
-            }
-            ui.add(slider)
+            self.control(ui)
         });
-        let mut response = group.inner;
+        group.inner.tune(ui, group.response.rect)
+    }
 
-        if ui.is_enabled() && step > 0.0 && ui.rect_contains_pointer(group.response.rect) {
+    /// As [`Slider::show`], in two cells of an `egui::Grid`: the caption, then the slider, so that
+    /// the sliders of several rows line up.
+    pub fn show_in_grid(self, ui: &mut Ui) -> Response {
+        let caption = ui.label(self.caption);
+        let group = ui.horizontal(|ui| self.control(ui));
+        group.inner.tune(ui, caption.rect.union(group.response.rect))
+    }
+
+    /// The slider and its value box, without the caption.
+    fn control(self, ui: &mut Ui) -> Drawn<'a, N> {
+        let Slider { caption: _, value, range, suffix, step, zero_text } = self;
+        let (lo, hi) = (range.start().to_f64(), range.end().to_f64());
+        // Show only as many decimals as the step needs ("100%", not "100.0%").
+        let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil().clamp(0.0, 6.0) as usize };
+        let mut slider = egui::Slider::new(&mut *value, range).suffix(suffix).max_decimals(decimals);
+        if let Some(zero) = zero_text {
+            let zero = zero.to_string();
+            slider = slider.custom_formatter(move |n, _| if n == 0.0 { zero.clone() } else { format!("{n}") });
+        }
+        let response = ui.add(slider);
+        Drawn { response, value, lo, hi, step }
+    }
+}
+
+/// A slider that is on screen and has not yet been given the wheel.
+struct Drawn<'a, N: Numeric> {
+    response: Response,
+    value: &'a mut N,
+    lo: f64,
+    hi: f64,
+    step: f64,
+}
+
+impl<N: Numeric> Drawn<'_, N> {
+    /// Moves the value by the wheel while the pointer is over `area`.
+    fn tune(self, ui: &mut Ui, area: Rect) -> Response {
+        let Drawn { mut response, value, lo, hi, step } = self;
+        if ui.is_enabled() && step > 0.0 && ui.rect_contains_pointer(area) {
             let dy = ui.input(|i| i.raw_scroll_delta.y);
             if dy != 0.0 {
                 ui.input_mut(|i| {
@@ -163,7 +193,7 @@ pub fn roomy(ui: &mut Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::{Event, Modifiers, MouseWheelUnit, Pos2, RawInput, Rect};
+    use egui::{Event, Modifiers, MouseWheelUnit, Pos2, RawInput};
 
     /// Runs one egui frame with `events`; the same context is reused so layer
     /// and pointer state carry over between frames, as in the app.

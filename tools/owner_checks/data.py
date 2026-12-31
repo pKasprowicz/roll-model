@@ -63,9 +63,11 @@ by <b>folder</b>, not by the version text.</p>""",
 on/off, <code>Esc</code> stop everything.</li>
 <li><b>Opening a score:</b> <i>Home → 📂 Open score…</i>, or drop a file on the window. The sample is
 <code>examples\\basic_rock_beat.musicxml</code>.</li>
-<li><b>Score and Rudiments tabs:</b> row 1 the transport (⏺ Record, ⏵ Listen, position, zoom, <i>follow</i>, <b>Layout</b>);
-row 2 <i>Measures</i> (on Rudiments: the rudiment, <i>repeats</i>, <i>lead</i>); row 3 <i>tempo</i>, <i>click (K)</i>, <i>notes</i>,
-<b>passes</b>, <i>count-in bars</i>, <i>in Listen</i>, <i>ramp +</i>.</li>
+<li><b>Score and Rudiments tabs</b> (a develop build after 0.11.0-rc.3): the top row has ⏺ Record, ⏵ Listen and the title, and at the
+right end <i>zoom</i>, <i>follow</i>, <b>Layout</b>. Under it, groups of settings: <i>Measures</i> (Score only), <i>Tempo</i>
+(<i>tempo</i>, <i>ramp +</i>, <i>every</i>), <i>Passes</i> (<b>passes</b>, <i>count-in</i>, <i>in Listen</i>, <i>tap'n'go</i>) and
+<i>Sound</i> (<i>click (K)</i>, <i>volume</i>, <i>notes</i>). On Rudiments the rudiment, <i>repeats</i> and <i>lead</i> are on top.
+In 0.11.0-rc.3 and older the same controls stand in rows.</li>
 <li><b>The MIDI input monitor:</b> <i>Settings → MIDI input → Monitor (latest first)</i>: one line per hit,
 <code>ch 10 | note 38 (D2) | vel 96 | pedal 64 | Snare</code>. The controller monitor is on <i>Settings → Controller</i>.</li>
 <li><b>Version:</b> the splash at start-up.</li>
@@ -461,5 +463,20 @@ CHECKS.append(check(
         step("stop", "At a wait, press <b>Stop</b> (or Esc).", "The recording ends; the status line says how many passes were recorded."),
         step("tapview", "Is the wait long or short enough before a tap counts, and is the notice where you see it?", None,
              [txt("tap_view", "Your view", long=True)], status=False),
+    ])],
+))
+
+CHECKS.append(check(
+    "A11", "A. The current build", "The new layout of the Score tab's controls", ["–"], "a develop build after 0.11.0-rc.3; a mouse",
+    "5 min", "keeping the layout",
+    "<p><b>What changed.</b> The settings of the Score and Rudiments tabs stand in groups whose sliders line up; zoom, "
+    "<i>follow</i> and <b>Layout</b> are at the right end of the Record row.</p>",
+    ["A score open on the <b>Score</b> tab, the window maximised."],
+    [page("Steps", [
+        step("wide", "Look at the controls with the window maximised.", "Four groups in one row, nothing cut off, the score has most of the height."),
+        step("narrow", "Make the window as narrow as it goes, then widen it again.", "The groups go two by two and back; nothing runs off the right edge."),
+        step("wheel", "Turn the mouse wheel over a slider, and over its caption (<i>tempo</i>, <i>volume</i>).", "The value moves one step per notch."),
+        step("view", "From the drum stool: is anything you use often hard to find or to hit?", None,
+             [txt("layout_view", "Your view", long=True)], status=False),
     ])],
 ))

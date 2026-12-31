@@ -16,6 +16,9 @@ use crate::widgets;
 /// How much the tempo goes up after a clean take when the ladder is on.
 const LADDER_STEP: f32 = 5.0;
 
+/// The width from which the whole choice of a rudiment fits on one row.
+const PICKER_IN_ONE_ROW: f32 = 1000.0;
+
 /// What the Rudiments tab remembers while the program runs (the chosen rudiment and its
 /// repetitions are settings, kept in `Config`).
 /// What a rudiment's score was built from: the rudiment, the repetitions and the lead.
@@ -229,17 +232,8 @@ impl DrumApp {
         });
         ui.scope(|ui| {
             widgets::roomy(ui);
-            self.transport_row(ui, running, n_measures);
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(!running, |ui| {
-                    let (lo, hi) = self.practice.tempo.range();
-                    let mut bpm = self.practice.tempo.value();
-                    widgets::Slider::new("tempo", &mut bpm, lo..=hi).suffix(" BPM").show(ui);
-                    self.practice.tempo = self.practice.tempo.with_value(bpm);
-                });
-                self.playback_switches(ui, running);
-            });
-            self.ramp_and_volume(ui, running);
+            self.transport_row(ui, running, n_measures, None);
+            self.control_deck(ui, running, None);
         });
         self.score_body(ui, running, n_measures);
     }
@@ -251,26 +245,39 @@ impl DrumApp {
         let mut steps = 0;
         let mut lead = self.rudiment_lead();
         let mut repeats = self.cfg.rudiment_repeats;
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(!running, |ui| {
-                if ui.button("Prev").on_hover_text("The previous rudiment").clicked() {
-                    steps = -1;
-                }
-                let current = self.rudiment();
-                let title = format!("{}. {}", current.number, current.name);
-                ui.menu_button(RichText::new(title).strong(), |ui| {
-                    ui.set_min_width(340.0);
-                    chosen = self.rudiment_list(ui);
-                });
-                if ui.button("Next").on_hover_text("The next rudiment").clicked() {
-                    steps = 1;
-                }
-                widgets::Slider::new("repeats", &mut repeats, 1..=MAX_REPEATS).show(ui);
-                ui.label("lead");
-                for l in Lead::ALL {
-                    ui.selectable_value(&mut lead, l, l.label());
+        // In a narrow window the repetitions and the lead go on a row of their own.
+        let one_row = ui.available_width() >= PICKER_IN_ONE_ROW;
+        let which = |ui: &mut egui::Ui, app: &mut DrumApp, steps: &mut i32, chosen: &mut Option<u8>| {
+            if ui.button("Prev").on_hover_text("The previous rudiment").clicked() {
+                *steps = -1;
+            }
+            let current = app.rudiment();
+            let title = format!("{}. {}", current.number, current.name);
+            ui.menu_button(RichText::new(title).strong(), |ui| {
+                ui.set_min_width(340.0);
+                *chosen = app.rudiment_list(ui);
+            });
+            if ui.button("Next").on_hover_text("The next rudiment").clicked() {
+                *steps = 1;
+            }
+        };
+        let how = |ui: &mut egui::Ui, repeats: &mut usize, lead: &mut Lead| {
+            widgets::Slider::new("repeats", repeats, 1..=MAX_REPEATS).show(ui);
+            ui.label("lead");
+            for l in Lead::ALL {
+                ui.selectable_value(lead, l, l.label());
+            }
+        };
+        ui.add_enabled_ui(!running, |ui| {
+            ui.horizontal(|ui| {
+                which(ui, self, &mut steps, &mut chosen);
+                if one_row {
+                    how(ui, &mut repeats, &mut lead);
                 }
             });
+            if !one_row {
+                ui.horizontal(|ui| how(ui, &mut repeats, &mut lead));
+            }
         });
         Picked { chosen, steps, repeats, lead }
     }

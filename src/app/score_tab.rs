@@ -4,7 +4,7 @@ use egui::{Color32, RichText};
 
 use super::trigger::TriggerHint;
 use crate::analysis::Grade;
-use crate::config::limits;
+use crate::config::{limits, PracticeOpts};
 use crate::controller::Action;
 use crate::render::{self, LayoutOpts, PlayedNote, ScoreView};
 use crate::theme;
@@ -14,6 +14,72 @@ use crate::widgets;
 use super::session::score_q;
 use super::take::signed_secs;
 use super::{DrumApp, TAKE_LINE_HEIGHT};
+
+/// The window widths from which the title stands beside the buttons, and from which the groups of
+/// the control deck stand in one row.
+const TITLE_BESIDE_BUTTONS: f32 = 1100.0;
+const ALL_GROUPS_IN_A_ROW: f32 = 1060.0;
+/// The room of a caption and of a value box beside a slider of the deck.
+const CAPTION: f32 = 74.0;
+const VALUE_BOX: f32 = 96.0;
+const ZOOM_SLIDER: f32 = 110.0;
+
+/// The measures of a score, for the control deck: a rudiment is always played whole.
+#[derive(Clone, Copy)]
+pub(super) struct Ranged {
+    n_measures: usize,
+    base_bpm: f64,
+}
+
+/// A group of the control deck.
+#[derive(Clone, Copy)]
+enum Group {
+    Measures,
+    Tempo,
+    Passes,
+    Sound,
+}
+
+impl Group {
+    fn title(self) -> &'static str {
+        match self {
+            Group::Measures => "Measures",
+            Group::Tempo => "Tempo",
+            Group::Passes => "Passes",
+            Group::Sound => "Sound",
+        }
+    }
+}
+
+fn group_title(ui: &mut egui::Ui, text: &str) {
+    ui.label(RichText::new(text).small().strong());
+}
+
+/// How often the measures are gone through, and what happens around each pass.
+fn passes_group(ui: &mut egui::Ui, rows: egui::Grid, running: bool, o: &mut PracticeOpts) {
+    group_title(ui, "Passes");
+    ui.add_enabled_ui(!running, |ui| {
+        rows.show(ui, |ui| {
+            ui.label("passes");
+            widgets::passes(ui, &mut o.passes);
+            ui.end_row();
+            let unit = if o.count_in_bars == 1 { " bar" } else { " bars" };
+            widgets::Slider::new("count-in", &mut o.count_in_bars, limits::COUNT_IN_BARS.range()).suffix(unit).show_in_grid(ui);
+            ui.end_row();
+        });
+        // Outside the grid: beside the caption column the two boxes would not fit a narrow group.
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut o.listen_count_in, "in Listen").on_hover_text(
+                "Start Listen with the count-in too. A recording always has one; switch this off to hear the music at once.",
+            );
+            ui.add_enabled(o.passes.is_repeating(), egui::Checkbox::new(&mut o.tap_n_go, "tap'n'go"))
+                .on_hover_text(
+                    "With more than one pass, the recording waits after each one, so you can look at it; a hit on any pad starts the next",
+                )
+                .on_disabled_hover_text("For recordings of more than one pass (see passes)");
+        });
+    });
+}
 
 /// What to do with the measure that was clicked.
 #[derive(Clone, Copy)]
@@ -37,49 +103,36 @@ impl DrumApp {
         let part = score.part_name.clone();
         let warnings = score.warnings.clone();
 
-        ui.horizontal_wrapped(|ui| {
-            ui.heading(title.as_str());
-            if !part.is_empty() {
-                ui.label(RichText::new(&part).weak());
-            }
+        // Drawn larger than the rest of the UI because these are used with the mouse from a drum
+        // stool; the wheel tunes any slider under the pointer.
+        ui.scope(|ui| {
+            widgets::roomy(ui);
+            self.transport_row(ui, running, n_measures, Some((&title, &part)));
         });
         for w in &warnings {
             widgets::note(ui, format!("⚠ {w}"), theme::AMBER);
         }
-        // Three plain rows (sliders don't wrap inside `horizontal_wrapped`), drawn larger than the
-        // rest of the UI because they are used with the mouse from a drum stool. Slider captions
-        // come first, and the wheel tunes any slider under the pointer.
         ui.scope(|ui| {
             widgets::roomy(ui);
-            self.transport_row(ui, running, n_measures);
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(!running, |ui| {
-                    let mut from = self.practice.range_from + 1;
-                    let mut to = self.practice.range_to + 1;
-                    ui.label("Measures");
-                    widgets::Slider::new("from", &mut from, 1..=n_measures).show(ui);
-                    widgets::Slider::new("to", &mut to, 1..=n_measures).show(ui);
-                    self.practice.range_from = from - 1;
-                    self.practice.range_to = (to - 1).max(self.practice.range_from);
-                });
-            });
-            ui.horizontal(|ui| {
-                ui.add_enabled_ui(!running, |ui| {
-                    let (lo, hi) = self.practice.tempo.range();
-                    let mut value = self.practice.tempo.value();
-                    widgets::Slider::new("tempo", &mut value, lo..=hi).suffix(self.practice.tempo.unit()).show(ui);
-                    self.practice.tempo = self.practice.tempo.with_value(value);
-                    ui.label(format!("= {:.0} BPM", self.practice.tempo.bpm(base_bpm)));
-                });
-                self.playback_switches(ui, running);
-            });
-            self.ramp_and_volume(ui, running);
+            self.control_deck(ui, running, Some(Ranged { n_measures, base_bpm }));
         });
         self.score_body(ui, running, n_measures);
     }
 
-    /// The first row of the Score and Rudiments tabs: record, listen, zoom, follow, layout.
-    pub(super) fn transport_row(&mut self, ui: &mut egui::Ui, running: bool, n_measures: usize) {
+    /// The first row of the Score and Rudiments tabs: record and listen, the title of the score (if
+    /// given), and at the right end how the score is shown (zoom, follow, layout).
+    pub(super) fn transport_row(&mut self, ui: &mut egui::Ui, running: bool, n_measures: usize, title: Option<(&str, &str)>) {
+        // In a narrow window the title has a line of its own, above the buttons.
+        let narrow = ui.available_width() < TITLE_BESIDE_BUTTONS;
+        let heading = |ui: &mut egui::Ui, (title, part): (&str, &str)| {
+            ui.add(egui::Label::new(RichText::new(title).heading()).truncate());
+            if !part.is_empty() {
+                ui.add(egui::Label::new(RichText::new(part).weak()).truncate());
+            }
+        };
+        if let Some(title) = title.filter(|_| narrow) {
+            ui.horizontal(|ui| heading(ui, title));
+        }
         // Edited on a copy and put back at the end: the buttons of this row borrow the whole app.
         let mut o = self.opts().clone();
         let mut relaid = false;
@@ -105,39 +158,56 @@ impl DrumApp {
             {
                 self.press(Action::Listen);
             }
-            // Where Listen is in the music; a fixed width, so the controls after it stay put.
-            let position = self.listen_position().unwrap_or_default();
-            ui.add_sized([150.0, 30.0], egui::Label::new(RichText::new(position).weak()));
-            ui.separator();
-            // With a fixed number of bars per row the bars fill the width, so there is nothing to zoom.
-            let auto_rows = o.bars_per_row == 0;
-            ui.add_enabled_ui(auto_rows, |ui| {
-                widgets::Slider::new("zoom", &mut o.zoom, limits::ZOOM.range()).step(0.05).show(ui);
-            })
-            .response
-            .on_disabled_hover_text("Zoom sets how wide a bar is drawn when the rows are automatic. With a fixed number of bars per row (Layout menu) the bars fill the width instead; set bars per row to auto to use the zoom.");
-            ui.checkbox(&mut self.practice.follow, "follow");
-            ui.menu_button("Layout", |ui| {
-                ui.set_min_width(320.0);
-                let bars = widgets::Slider::new("bars per row", &mut o.bars_per_row, limits::BARS_PER_ROW.range()).zero_text("auto").show(ui);
-                let align = widgets::Slider::new("start a row at bar", &mut o.layout_align_bar, 0..=n_measures).zero_text("off").show(ui);
-                relaid = bars.changed() || align.changed();
-                ui.checkbox(&mut o.break_at_pause, "new row after a pause")
-                    .on_hover_text("A bar that ends with a rest (and no note in any voice during it) is the last of its row; the score goes on in the next row.");
-                let printed = self
-                    .practice
-                    .score
-                    .as_ref()
-                    .and_then(|s| s.measures().get(o.layout_align_bar.wrapping_sub(1)))
-                    .map(|m| m.number.clone());
-                if let Some(number) = printed {
-                    widgets::hint(ui, format!("Bar {} of the score as shown, printed as bar {number} in the file.", o.layout_align_bar));
+            // The rest is laid out from the right end, so the view controls stay put whatever the
+            // title and the position of Listen take.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if self.is_midi_score() {
+                    self.midi_import_menu(ui);
                 }
-                widgets::hint(ui, "With a fixed number of bars per row every bar has the same width and the zoom no longer matters. Each score keeps its own layout.");
+                ui.menu_button("Layout", |ui| {
+                    ui.set_min_width(320.0);
+                    let bars = widgets::Slider::new("bars per row", &mut o.bars_per_row, limits::BARS_PER_ROW.range())
+                        .zero_text("auto")
+                        .show(ui);
+                    let align = widgets::Slider::new("start a row at bar", &mut o.layout_align_bar, 0..=n_measures).zero_text("off").show(ui);
+                    relaid = bars.changed() || align.changed();
+                    ui.checkbox(&mut o.break_at_pause, "new row after a pause")
+                        .on_hover_text("A bar that ends with a rest (and no note in any voice during it) is the last of its row; the score goes on in the next row.");
+                    let printed = self
+                        .practice
+                        .score
+                        .as_ref()
+                        .and_then(|s| s.measures().get(o.layout_align_bar.wrapping_sub(1)))
+                        .map(|m| m.number.clone());
+                    if let Some(number) = printed {
+                        widgets::hint(ui, format!("Bar {} of the score as shown, printed as bar {number} in the file.", o.layout_align_bar));
+                    }
+                    widgets::hint(ui, "With a fixed number of bars per row every bar has the same width and the zoom no longer matters. Each score keeps its own layout.");
+                });
+                ui.checkbox(&mut self.practice.follow, "follow");
+                // With a fixed number of bars per row the bars fill the width: nothing to zoom.
+                let auto_rows = o.bars_per_row == 0;
+                ui.scope(|ui| {
+                    ui.spacing_mut().slider_width = ZOOM_SLIDER;
+                    let size = egui::vec2(ZOOM_SLIDER + 130.0, ui.spacing().interact_size.y);
+                    ui.allocate_ui_with_layout(size, egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add_enabled_ui(auto_rows, |ui| {
+                            widgets::Slider::new("zoom", &mut o.zoom, limits::ZOOM.range()).step(0.05).show(ui);
+                        })
+                        .response
+                        .on_disabled_hover_text("Zoom sets how wide a bar is drawn when the rows are automatic. With a fixed number of bars per row (Layout menu) the bars fill the width instead; set bars per row to auto to use the zoom.");
+                    });
+                });
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    if let Some(title) = title.filter(|_| !narrow) {
+                        ui.separator();
+                        heading(ui, title);
+                    }
+                    // Where Listen is in the music.
+                    let position = self.listen_position().unwrap_or_default();
+                    ui.add(egui::Label::new(RichText::new(position).weak()).truncate());
+                });
             });
-            if self.is_midi_score() {
-                self.midi_import_menu(ui);
-            }
         });
         // The buttons pressed above may have changed other settings: only those of this row are put back.
         let now = self.opts_mut();
@@ -148,61 +218,132 @@ impl DrumApp {
         }
     }
 
-    /// The switches that work while the music plays, and the count-in.
-    pub(super) fn playback_switches(&mut self, ui: &mut egui::Ui, running: bool) {
-        // The click can be switched on and off while the music plays, in Listen and in a take.
-        // The switches are the same commands as the keys and the controller's buttons: a click only
-        // asks for the change, `press` makes it.
-        let mut click = self.opts().click;
-        if ui
-            .checkbox(&mut click, "click (K)")
-            .on_hover_text("Switch the metronome on or off at any time, also while playing or recording. The count-in always sounds.")
-            .changed()
-        {
-            self.press(Action::Click);
-        }
+    /// The settings of a run, in groups side by side whose sliders line up: which measures (for a
+    /// score), how fast, how often, and what is heard. Four columns, or two in a narrow window.
+    pub(super) fn control_deck(&mut self, ui: &mut egui::Ui, running: bool, ranged: Option<Ranged>) {
+        let groups: &[Group] = if ranged.is_some() {
+            &[Group::Measures, Group::Tempo, Group::Passes, Group::Sound]
+        } else {
+            &[Group::Tempo, Group::Passes, Group::Sound]
+        };
+        let gap = ui.spacing().item_spacing.x;
+        let columns = if ui.available_width() >= ALL_GROUPS_IN_A_ROW { groups.len() } else { 2 };
+        let margin = egui::Margin::symmetric(10.0, 6.0);
+        let width = ((ui.available_width() - gap * (columns - 1) as f32) / columns as f32 - margin.sum().x - 2.0).floor();
         let mut o = self.opts().clone();
+        for row in groups.chunks(columns) {
+            ui.horizontal_top(|ui| {
+                for &group in row {
+                    egui::Frame::group(ui.style()).inner_margin(margin).show(ui, |ui| {
+                        ui.vertical(|ui| {
+                            ui.set_width(width);
+                            // The rows stand a little closer than elsewhere: the score wants the height.
+                            ui.spacing_mut().item_spacing.y = 5.0;
+                            // A caption and a value box stand beside each slider.
+                            ui.spacing_mut().slider_width = (width - CAPTION - VALUE_BOX).clamp(60.0, 320.0);
+                            let rows = egui::Grid::new(group.title())
+                                .num_columns(2)
+                                .min_col_width(CAPTION - gap)
+                                .spacing(ui.spacing().item_spacing);
+                            match (group, ranged) {
+                                (Group::Measures, Some(r)) => self.measures_group(ui, rows, running, r.n_measures),
+                                (Group::Tempo, _) => self.tempo_group(ui, rows, running, ranged.map(|r| r.base_bpm), &mut o),
+                                (Group::Passes, _) => passes_group(ui, rows, running, &mut o),
+                                _ => self.sound_group(ui, rows, running, &mut o),
+                            }
+                        });
+                    });
+                }
+            });
+        }
+        // Click and notes are changed by `press`, which has written them to the settings itself.
+        let now = self.opts_mut();
+        (now.ramp_percent, now.ramp_passes, now.passes, now.count_in_bars) = (o.ramp_percent, o.ramp_passes, o.passes, o.count_in_bars);
+        (now.listen_count_in, now.tap_n_go, now.click_volume) = (o.listen_count_in, o.tap_n_go, o.click_volume);
+    }
+
+    fn measures_group(&mut self, ui: &mut egui::Ui, rows: egui::Grid, running: bool, n_measures: usize) {
+        let mut from = self.practice.range_from + 1;
+        let mut to = self.practice.range_to + 1;
+        group_title(ui, "Measures");
         ui.add_enabled_ui(!running, |ui| {
-            let mut notes = self.practice.notes;
+            rows.show(ui, |ui| {
+                widgets::Slider::new("from", &mut from, 1..=n_measures).show_in_grid(ui);
+                ui.end_row();
+                widgets::Slider::new("to", &mut to, 1..=n_measures).show_in_grid(ui);
+                ui.end_row();
+                ui.label("");
+                if ui.button("Whole score").clicked() {
+                    (from, to) = (1, n_measures);
+                }
+                ui.end_row();
+            });
+        });
+        self.practice.range_from = from - 1;
+        self.practice.range_to = (to - 1).max(self.practice.range_from);
+    }
+
+    /// The tempo of the practice and Listen's ramp. `base_bpm` is the written tempo of a score,
+    /// whose practice tempo is a percentage of it.
+    fn tempo_group(&mut self, ui: &mut egui::Ui, rows: egui::Grid, running: bool, base_bpm: Option<f64>, o: &mut PracticeOpts) {
+        match base_bpm {
+            Some(base) => group_title(ui, &format!("Tempo · {:.0} BPM", self.practice.tempo.bpm(base))),
+            None => group_title(ui, "Tempo"),
+        };
+        ui.add_enabled_ui(!running, |ui| {
+            rows.show(ui, |ui| {
+                let (lo, hi) = self.practice.tempo.range();
+                let mut value = self.practice.tempo.value();
+                // A rudiment's tempo is in BPM, a score's in per cent.
+                let unit = if base_bpm.is_some() { self.practice.tempo.unit() } else { " BPM" };
+                widgets::Slider::new("tempo", &mut value, lo..=hi).suffix(unit).show_in_grid(ui);
+                self.practice.tempo = self.practice.tempo.with_value(value);
+                ui.end_row();
+                widgets::Slider::new("ramp +", &mut o.ramp_percent, limits::RAMP_PERCENT.range())
+                    .suffix(" %")
+                    .zero_text("off")
+                    .show_in_grid(ui)
+                    .on_hover_text("With more than one pass, Listen gets faster by this many per cent of the written tempo every few passes (up to three times the starting tempo). Takes effect at the next start.");
+                ui.end_row();
+                // Always there, greyed without a ramp, so that nothing moves.
+                ui.add_enabled_ui(o.ramp_percent > 0, |ui| ui.label("every"));
+                ui.add_enabled_ui(o.ramp_percent > 0, |ui| {
+                    widgets::Slider::new("", &mut o.ramp_passes, limits::RAMP_PASSES.range()).suffix(" passes").show(ui);
+                });
+                ui.end_row();
+            });
+        });
+    }
+
+    /// What is heard. All but the notes can be changed while the music plays.
+    fn sound_group(&mut self, ui: &mut egui::Ui, rows: egui::Grid, running: bool, o: &mut PracticeOpts) {
+        group_title(ui, "Sound");
+        rows.show(ui, |ui| {
+            // The switches are the same commands as the keys and the controller's buttons: a click
+            // only asks for the change, `press` makes it.
+            let mut click = self.opts().click;
+            ui.label("click (K)");
             if ui
-                .checkbox(&mut notes, "notes")
+                .checkbox(&mut click, "on")
+                .on_hover_text("Switch the metronome on or off at any time, also while playing or recording. The count-in always sounds.")
+                .changed()
+            {
+                self.press(Action::Click);
+            }
+            ui.end_row();
+            widgets::Slider::new("volume", &mut o.click_volume, limits::CLICK_VOLUME.range()).step(0.02).show_in_grid(ui);
+            ui.end_row();
+            let mut notes = self.practice.notes;
+            ui.label("notes");
+            if ui
+                .add_enabled(!running, egui::Checkbox::new(&mut notes, "in Listen"))
                 .on_hover_text("Play the notes of the score in Listen. Switch them off to use Listen as a click track.")
                 .changed()
             {
                 self.press(Action::Notes);
             }
-            ui.label("passes");
-            widgets::passes(ui, &mut o.passes);
-            widgets::Slider::new("count-in bars", &mut o.count_in_bars, limits::COUNT_IN_BARS.range()).show(ui);
-            ui.checkbox(&mut o.listen_count_in, "in Listen").on_hover_text(
-                "Start Listen with the count-in too. A recording always has one; switch this off to hear the music at once.",
-            );
+            ui.end_row();
         });
-        *self.opts_mut() = o;
-    }
-
-    /// The row under the switches: Listen's tempo ramp and the volume of the click. A row of its own,
-    /// so that both stay on screen in a window of the usual width.
-    pub(super) fn ramp_and_volume(&mut self, ui: &mut egui::Ui, running: bool) {
-        let mut o = self.opts().clone();
-        ui.horizontal(|ui| {
-            ui.add_enabled_ui(!running, |ui| {
-                widgets::Slider::new("ramp +", &mut o.ramp_percent, limits::RAMP_PERCENT.range())
-                    .suffix(" %")
-                    .zero_text("off")
-                    .show(ui)
-                    .on_hover_text("With more than one pass, Listen gets faster by this many per cent of the written tempo every few passes (up to three times the starting tempo). Takes effect at the next start.");
-                if o.ramp_percent > 0 {
-                    widgets::Slider::new("every", &mut o.ramp_passes, limits::RAMP_PASSES.range()).suffix(" passes").show(ui);
-                }
-            });
-            // The volume can be set while the music plays, like the click switch.
-            widgets::Slider::new("click volume", &mut o.click_volume, limits::CLICK_VOLUME.range()).step(0.02).show(ui);
-            ui.add_enabled(!running && o.passes.is_repeating(), egui::Checkbox::new(&mut o.tap_n_go, "tap'n'go"))
-                .on_hover_text("With more than one pass, the recording waits after each one, so you can look at it; a hit on any pad starts the next")
-                .on_disabled_hover_text("For recordings of more than one pass (see passes)");
-        });
-        *self.opts_mut() = o;
     }
 
     /// The take's live figures, the colour legend and the score with the notes played, shared by
@@ -252,11 +393,13 @@ impl DrumApp {
             legend(ui, theme::AMBER, "ok");
             legend(ui, theme::ORANGE, "wrong pad");
             legend(ui, theme::RED, "missed / extra");
-            widgets::hint(ui, "· click a measure to start there, shift+click to set the end, right-click for a menu · mouse wheel over a slider fine-tunes it");
             if let Some(fit) = self.view.fit_bars {
                 let msg = format!("· {} bars per row do not fit at this width: showing {fit}", self.opts().bars_per_row);
                 widgets::note(ui, msg, theme::AMBER);
             }
+            // Last, and cut short in a narrow window (the whole text then shows on hover).
+            let help = "· click a measure to start there, shift+click to set the end, right-click for a menu · mouse wheel over a slider fine-tunes it";
+            ui.add(egui::Label::new(RichText::new(help).small().weak()).truncate());
         });
         // On a line of its own: it grows while the trigger waits for the second hit.
         if let Some(TriggerHint { text, armed }) = self.trigger_hint() {
@@ -346,6 +489,7 @@ impl DrumApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Tab;
     use crate::config::Config;
 
     #[test]
@@ -362,5 +506,34 @@ mod tests {
         assert_eq!(pick(4, 7, 2, Pick::End), (0, 2), "a stop before the start: from the first measure");
         assert_eq!(pick(0, 7, 4, Pick::Only), (4, 4));
         assert_eq!(pick(4, 4, 1, Pick::All), (0, 7));
+    }
+
+    #[test]
+    fn nothing_on_the_score_and_rudiments_tabs_runs_off_the_right_edge() {
+        let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("basic_rock_beat.musicxml");
+        for tab in [Tab::Score, Tab::Rudiments] {
+            for width in [760.0_f32, 900.0, 1100.0, 1280.0, 1920.0] {
+                let mut app = DrumApp::with_config(Config::default());
+                app.open_file(&sample);
+                app.show_tab(tab);
+                let ctx = egui::Context::default();
+                let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));
+                let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+                let mut over = 0.0;
+                for _ in 0..3 {
+                    let _ = ctx.run(input.clone(), |ctx| {
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            let room = ui.max_rect().right();
+                            match tab {
+                                Tab::Rudiments => app.rudiments_tab(ui),
+                                _ => app.score_tab(ui),
+                            }
+                            over = ui.min_rect().right() - room;
+                        });
+                    });
+                }
+                assert!(over <= 0.5, "{width}: {over} points too wide");
+            }
+        }
     }
 }

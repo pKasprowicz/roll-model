@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows [Keep a Changelog](htt
 ## [Unreleased]
 
 ### Changed
+- **The controls of the Score and Rudiments tabs are laid out anew.** They stand in groups side by side (*Measures*, *Tempo*, *Passes*, *Sound*) whose sliders line up and grow with the window, two by two in a narrow one, so nothing runs off the right edge any more. Zoom, *follow* and *Layout* are at the right end of the Record row, beside the title of the score, and *Whole score* selects all measures.
 - **Bigger main menu.** The buttons of the top bar are taller and wider with larger text and no dead space between them, so they are easier to hit; in a narrow window they wrap to a second row.
 - **The Score, Rudiments and Metronome tabs each have their own settings.** Score and Rudiments keep their own click switch and click volume, count-in (and *in Listen*), passes, tempo ramp, zoom, row layout, *notes* and *follow*; the tempo and measure range were already separate. The metronome has its own click volume. The volume slider left the Sound page of Settings and is next to each tab's other controls. A settings file from before gives all three what was shared. A controller's knobs act on the tab that is open.
 
