@@ -63,7 +63,7 @@ by <b>folder</b>, not by the version text.</p>""",
 on/off, <code>Esc</code> stop everything.</li>
 <li><b>Opening a score:</b> <i>Home → 📂 Open score…</i>, or drop a file on the window. The sample is
 <code>examples\\basic_rock_beat.musicxml</code>.</li>
-<li><b>Score and Rudiments tabs</b> (a develop build after 0.11.0-rc.3): the top row has ⏺ Record, ⏵ Listen and the title, and at the
+<li><b>Score and Rudiments tabs</b> (0.11.0-rc.4 and later): the top row has ⏺ Record, ⏵ Listen and the title, and at the
 right end <i>zoom</i>, <i>follow</i>, <b>Layout</b>. Under it, groups of settings: <i>Measures</i> (Score only), <i>Tempo</i>
 (<i>tempo</i>, <i>ramp +</i>, <i>every</i>), <i>Passes</i> (<b>passes</b>, <i>count-in</i>, <i>in Listen</i>, <i>tap'n'go</i>) and
 <i>Sound</i> (<i>click (K)</i>, <i>volume</i>, <i>notes</i>). On Rudiments the rudiment, <i>repeats</i> and <i>lead</i> are on top.
@@ -164,7 +164,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A7", "A. The current build", "Accent patterns and tap tempo on the Metronome tab (#32)", ["#32"], "the candidate 0.11.0-rc.3; headphones or speakers",
+    "A7", "A. The current build", "Accent patterns and tap tempo on the Metronome tab (#32)", ["#32"], "the candidate 0.11.0-rc.4; headphones or speakers",
     "10 min", "closing FEAT-2",
     "<p><b>What changed.</b> On the Metronome tab each beat circle can be clicked to make that beat an <i>accent</i> (thick red ring), a "
     "<i>normal</i> beat or <i>silent</i> (a small dot). A <b>Tap tempo (T)</b> button and the <b>T</b> key set the tempo from your taps.</p>",
@@ -413,7 +413,7 @@ CHECKS.append(check(
 CHECKS.sort(key=lambda c: c["id"])
 
 CHECKS.append(check(
-    "A8", "A. The current build", "Settings per tab, the bigger menu, the right-click menu", ["#116", "#118", "#119"], "the candidate 0.11.0-rc.3; headphones or speakers",
+    "A8", "A. The current build", "Settings per tab, the bigger menu, the right-click menu", ["#116", "#118", "#119"], "the candidate 0.11.0-rc.4; headphones or speakers",
     "10 min", "closing FEAT-11, UI-6 and UI-7",
     "<p><b>What changed.</b> Score, Rudiments and Metronome each keep their own click volume, count-in and so on; the buttons at the top are "
     "bigger; a right click on a measure offers where to start and stop.</p>",
@@ -431,12 +431,12 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "a develop build after 0.11.0-rc.3; the V31 helps",
+    "A9", "A. The current build", "History of takes on the Results tab", ["#117"], "the candidate 0.11.0-rc.4; the V31 helps",
     "10 min", "closing FEAT-12",
     "<p><b>What changed.</b> Results lists the takes of the session at the side, by exercise, the passes of one recording framed together and counted from 0; a "
     "click shows the report, a chart along the time of the take and the recorded measures as you played them. Takes and recordings can be deleted. "
     "Ticked takes are exported as one HTML page: a list at its side, one take at a time, in two tabs.</p>",
-    ["A build made after 0.11.0-rc.3; record one take, then 3 passes of two measures, then a take on a rudiment."],
+    ["The candidate 0.11.0-rc.4; record one take, then 3 passes of two measures, then a take on a rudiment."],
     [page("Steps", [
         step("list", "Open <b>Results</b>.", "The list is at the side, by exercise; the 3 passes are framed together with their mean.", [attach("list_shot", "Screenshot of the list")]),
         step("pick", "Click an older take.", "The figures, the chart and the score are those of that take (only the recorded measures), also after you changed tab or score."),
@@ -452,7 +452,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A10", "A. The current build", "Tap'n'go between passes", ["#120"], "a develop build after 0.11.0-rc.3; the V31",
+    "A10", "A. The current build", "Tap'n'go between passes", ["#120"], "the candidate 0.11.0-rc.4; the V31",
     "5 min", "closing FEAT-13",
     "<p><b>What changed.</b> With <i>tap'n'go</i> on, a recording of several passes waits after each one until a pad is hit.</p>",
     ["Connect the V31; on <b>Score</b> pick two measures, set passes 3 and switch <b>tap'n'go</b> on."],
@@ -467,7 +467,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A11", "A. The current build", "The new layout of the Score tab's controls", ["–"], "a develop build after 0.11.0-rc.3; a mouse",
+    "A11", "A. The current build", "The new layout of the Score tab's controls", ["–"], "the candidate 0.11.0-rc.4; a mouse",
     "5 min", "keeping the layout",
     "<p><b>What changed.</b> The settings of the Score and Rudiments tabs stand in groups whose sliders line up; zoom, "
     "<i>follow</i> and <b>Layout</b> are at the right end of the Record row.</p>",
