@@ -309,6 +309,23 @@ fn section(s: &mut String, t: &TakePage) {
     }
     s.push_str("</div>");
     let _ = write!(s, r#"<h3>Timing distribution</h3><div class="wide">{}</div>"#, histogram_svg(r, t.window_ms));
+    if !r.hands.is_empty() {
+        s.push_str("<h3>Per hand</h3><p class=\"what\">By the written sticking; extra hits belong to neither hand.</p><div class=\"wide\"><table><tr><th>Hand</th><th>Rating</th><th>Accuracy</th><th>Strokes hit</th><th>Offset</th></tr>");
+        for (hand, hs) in &r.hands {
+            let offset = if hs.hit > 0 { format!("{:+.0} ms", hs.mean_dt_ms) } else { "–".to_string() };
+            let _ = write!(
+                s,
+                "<tr><td>{}</td><td>{:.0} ({})</td><td>{:.0}%</td><td>{} of {}</td><td>{offset}</td></tr>",
+                hand.label(),
+                hs.score,
+                hs.letter(),
+                hs.accuracy * 100.0,
+                hs.hit,
+                hs.expected
+            );
+        }
+        s.push_str("</table></div>");
+    }
     s.push_str("<h3>Per instrument</h3><div class=\"wide\"><table><tr><th>Instrument</th><th>Expected</th><th>Hit</th><th>Missed</th><th>Wrong pad</th><th>Extra</th><th>Offset</th><th>Velocity</th></tr>");
     for (lane, ls) in &r.lanes {
         let (offset, velocity) = if ls.hit > 0 {

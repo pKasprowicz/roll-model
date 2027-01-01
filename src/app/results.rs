@@ -9,6 +9,7 @@ use crate::html_export::{self, TakePage};
 use crate::render::{self, LayoutOpts, PlayedNote, ScoreView};
 use crate::score::Score;
 use crate::theme;
+use crate::widgets;
 
 use super::history::{self, History, PastTake};
 use super::svg;
@@ -370,19 +371,23 @@ impl DrumApp {
             if !r.hands.is_empty() {
                 ui.add_space(8.0);
                 ui.heading("Hands");
-                egui::Grid::new("hands").num_columns(4).striped(true).show(ui, |ui| {
-                    for h in ["Hand", "Strokes hit", "Offset", "Velocity (unaccented)"] {
+                egui::Grid::new("hands").num_columns(6).striped(true).show(ui, |ui| {
+                    for h in ["Hand", "Rating", "Accuracy", "Strokes hit", "Offset", "Velocity (unaccented)"] {
                         ui.label(RichText::new(h).strong());
                     }
                     ui.end_row();
                     for (hand, hs) in &r.hands {
                         ui.label(hand.label());
+                        let graded = hs.expected > 0;
+                        ui.label(if graded { format!("{:.0} {}", hs.score, hs.letter()) } else { "–".into() });
+                        ui.label(if graded { format!("{:.0}%", hs.accuracy * 100.0) } else { "–".into() });
                         ui.label(hs.hit.to_string());
                         ui.label(if hs.hit > 0 { format!("{:+.0} ms", hs.mean_dt_ms) } else { "–".into() });
                         ui.label(if hs.plain > 0 { format!("{:.0}", hs.mean_velocity) } else { "–".into() });
                         ui.end_row();
                     }
                 });
+                widgets::hint(ui, "By the written sticking: the kit cannot tell which hand struck. Extra hits belong to neither.");
             }
         });
         self.history.cache = cache;

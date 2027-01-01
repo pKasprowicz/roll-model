@@ -246,6 +246,24 @@ pub struct HandStats {
     /// Strokes without an accent, matched with a hit; the evenness of the hands is read from them.
     pub plain: usize,
     pub mean_velocity: f64,
+    /// Notes of this hand that have been graded (grace notes are not counted).
+    pub expected: usize,
+    /// 0..1, credit-weighted note accuracy of those.
+    pub accuracy: f64,
+    /// 0..100, from the accuracy and the timing of this hand alone: an extra hit belongs to no hand.
+    pub score: f64,
+}
+
+impl HandStats {
+    pub fn letter(&self) -> &'static str {
+        letter_of(self.score, &ScoringModel::default())
+    }
+}
+
+fn letter_of(score: f64, model: &ScoringModel) -> &'static str {
+    const LETTERS: [&str; 5] = ["A+", "A", "B", "C", "D"];
+    let at = model.letters.iter().position(|from| score >= *from);
+    at.map_or("E", |i| LETTERS[i])
 }
 
 #[derive(Clone, Debug, Default)]
@@ -289,9 +307,7 @@ impl Report {
     }
 
     pub fn letter_in(&self, model: &ScoringModel) -> &'static str {
-        const LETTERS: [&str; 5] = ["A+", "A", "B", "C", "D"];
-        let at = model.letters.iter().position(|from| self.overall >= *from);
-        at.map_or("E", |i| LETTERS[i])
+        letter_of(self.overall, model)
     }
 }
 
@@ -502,6 +518,8 @@ fn summarize(r: &mut Report, hits: &[Hit], model: &ScoringModel) {
     // Per hand (right, left): offsets of all strokes, velocities of the unaccented ones.
     let mut hand_dts: [Vec<f64>; 2] = Default::default();
     let mut hand_vel: [Vec<f64>; 2] = Default::default();
+    // Notes graded, notes played and credit earned.
+    let mut hand_notes = [(0usize, 0usize, 0.0_f64); 2];
 
     for (e, res) in r.expected.iter().zip(&r.results) {
         let Outcome::Graded(grade) = res.outcome else { continue };
@@ -510,6 +528,12 @@ fn summarize(r: &mut Report, hits: &[Hit], model: &ScoringModel) {
             continue;
         }
         r.evaluated += 1;
+        if let (Some(hand), false) = (e.hand, e.grace) {
+            let notes = &mut hand_notes[usize::from(hand == Hand::Left)];
+            notes.0 += 1;
+            notes.1 += usize::from(grade != Grade::Missed);
+            notes.2 += grade.credit();
+        }
         let ls = r.lanes.entry(e.lane).or_default();
         ls.expected += 1;
         credit += grade.credit();
@@ -545,9 +569,14 @@ fn summarize(r: &mut Report, hits: &[Hit], model: &ScoringModel) {
         if !r.expected.iter().any(|e| e.hand == Some(hand) && !e.grace) {
             continue;
         }
+        let (expected, played, credit) = hand_notes[side];
+        let accuracy = if expected > 0 { credit / expected as f64 } else { 0.0 };
         r.hands.push((
             hand,
             HandStats {
+                expected,
+                accuracy,
+                score: hand_score(accuracy, &hand_dts[side], expected, played, model),
                 hit: hand_dts[side].len(),
                 mean_dt_ms: mean_std(&hand_dts[side]).0,
                 plain: hand_vel[side].len(),
@@ -588,11 +617,7 @@ fn summarize(r: &mut Report, hits: &[Hit], model: &ScoringModel) {
     r.std_dt_ms = s;
     r.mean_abs_dt_ms = if dts.is_empty() { 0.0 } else { dts.iter().map(|d| d.abs()).sum::<f64>() / dts.len() as f64 };
     r.drift_ms_per_min = regression_slope(&dt_points) * 60.0;
-    r.timing_score = if dts.is_empty() {
-        0.0
-    } else {
-        (-(r.mean_abs_dt_ms.max(0.0)) / model.timing_decay_mean_ms).exp() * (-(r.std_dt_ms) / model.timing_decay_spread_ms).exp()
-    };
+    r.timing_score = timing_score(&dts, model);
     r.extra_penalty = (r.extra as f64 / r.evaluated as f64).min(1.0);
     r.dynamics_score = dynamics_score(r, hits, model);
 
@@ -608,6 +633,27 @@ fn summarize(r: &mut Report, hits: &[Hit], model: &ScoringModel) {
     let played_fraction = (r.evaluated - r.missed) as f64 / r.evaluated as f64;
     r.overall = (100.0 * (overall - (1.0 - played_fraction) * (w.timing + w.extra) * model.unplayed_penalty)).clamp(0.0, 100.0);
     r.feedback = feedback(r, &model.advice);
+}
+
+/// How early or late the strokes are and how evenly, 0..1.
+fn timing_score(dts: &[f64], model: &ScoringModel) -> f64 {
+    if dts.is_empty() {
+        return 0.0;
+    }
+    let mean_abs = dts.iter().map(|d| d.abs()).sum::<f64>() / dts.len() as f64;
+    (-mean_abs / model.timing_decay_mean_ms).exp() * (-mean_std(dts).1 / model.timing_decay_spread_ms).exp()
+}
+
+/// The overall figure of one hand: as that of the take, from accuracy and timing only.
+fn hand_score(accuracy: f64, dts: &[f64], expected: usize, played: usize, model: &ScoringModel) -> f64 {
+    if expected == 0 {
+        return 0.0;
+    }
+    let w = model.weights_without_dynamics;
+    let both = w.accuracy + w.timing;
+    let overall = (w.accuracy * accuracy + w.timing * timing_score(dts, model)) / both;
+    let unplayed = (expected - played) as f64 / expected as f64;
+    (100.0 * (overall - unplayed * (w.timing / both) * model.unplayed_penalty)).clamp(0.0, 100.0)
 }
 
 fn regression_slope(points: &[(f64, f64)]) -> f64 {

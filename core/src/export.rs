@@ -129,6 +129,24 @@ pub fn take_report_text(facts: &ReportFacts, score: &Score, expected: &[Expected
         ));
     }
 
+    if !r.hands.is_empty() {
+        s.push_str("\n== By hand (as the sticking is written)\n");
+        s.push_str("hand | rating | accuracy % | strokes hit | mean offset ms | mean velocity unaccented\n");
+        for (hand, hs) in &r.hands {
+            s.push_str(&format!(
+                "{} | {:.0} ({}) | {:.0} | {} of {} | {} | {:.0}\n",
+                hand.label(),
+                hs.score,
+                hs.letter(),
+                hs.accuracy * 100.0,
+                hs.hit,
+                hs.expected,
+                if hs.hit > 0 { signed(hs.mean_dt_ms) } else { "-".into() },
+                hs.mean_velocity
+            ));
+        }
+    }
+
     s.push_str("\n== By instrument\n");
     s.push_str("instrument | expected | hit | missed | wrong pad | extra | mean offset ms | std ms | mean velocity\n");
     for (lane, ls) in &r.lanes {

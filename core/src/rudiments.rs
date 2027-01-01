@@ -246,18 +246,29 @@ impl Rudiment {
 
     /// The sticking as it is usually written: `lR L R`, grace notes in lower case.
     pub fn sticking(&self) -> String {
+        self.sticking_led(Lead::Right)
+    }
+
+    /// The sticking for the hand that starts; alternating shows both repetitions, a bar between.
+    pub fn sticking_led(&self, lead: Lead) -> String {
+        match lead {
+            Lead::Right => self.one_sticking(false),
+            Lead::Left => self.one_sticking(true),
+            Lead::Alternate => format!("{} | {}", self.one_sticking(false), self.one_sticking(true)),
+        }
+    }
+
+    fn one_sticking(&self, mirrored: bool) -> String {
         self.cell()
             .strokes
             .iter()
             .map(|s| {
-                let mut t = String::new();
                 if s.buzz {
                     return "buzz".to_string();
                 }
-                let grace = if s.hand == Hand::Right { "l" } else { "r" };
-                t.push_str(&grace.repeat(usize::from(s.graces)));
-                t.push_str(s.hand.letter());
-                t
+                let hand = if mirrored { s.hand.other() } else { s.hand };
+                let grace = if hand == Hand::Right { "l" } else { "r" };
+                format!("{}{}", grace.repeat(usize::from(s.graces)), hand.letter())
             })
             .collect::<Vec<_>>()
             .join(" ")
@@ -437,6 +448,8 @@ mod tests {
             assert_eq!(rudiment(n).sticking(), sticking, "#{n} {}", rudiment(n).name);
         }
         assert_eq!(rudiment(4).sticking(), "buzz");
+        assert_eq!(rudiment(20).sticking_led(Lead::Left), "rL lR");
+        assert_eq!(rudiment(20).sticking_led(Lead::Alternate), "lR rL | rL lR");
     }
 
     #[test]

@@ -24,33 +24,31 @@ pub fn note(ui: &mut Ui, text: impl Into<String>, color: Color32) -> Response {
     ui.label(RichText::new(text).small().color(color))
 }
 
-/// The number of passes, to drag or type, with `unlimited` one step above the largest count.
+/// The number of passes, to drag or type, and a tick box beside it for passes without an end. The
+/// count is remembered while the box is ticked and comes back when it is unticked.
 pub fn passes(ui: &mut Ui, passes: &mut Passes) -> Response {
-    let top = Passes::MAX + 1;
-    let mut n = match *passes {
-        Passes::Count(n) => n,
-        Passes::Unlimited => top,
-    };
-    let response = ui
-        .add(
-            egui::DragValue::new(&mut n)
-                .range(1..=top)
-                .speed(0.1)
-                .custom_formatter(move |v, _| if v as u32 >= top { "unlimited".to_string() } else { format!("{}", v as u32) })
-                .custom_parser(move |text| {
-                    let text = text.trim();
-                    if text.eq_ignore_ascii_case("unlimited") || text.eq_ignore_ascii_case("inf") {
-                        Some(f64::from(top))
-                    } else {
-                        text.parse::<f64>().ok()
-                    }
-                }),
-        )
-        .on_hover_text("How many times Listen and a recording go through the selected measures, then stop. Drag, or type a number; the top is unlimited.");
-    if response.changed() {
-        *passes = if n >= top { Passes::Unlimited } else { Passes::new(n) };
-    }
-    response
+    ui.horizontal(|ui| {
+        let memory = ui.id().with("passes count");
+        let mut unlimited = *passes == Passes::Unlimited;
+        let mut n = match *passes {
+            Passes::Count(n) => {
+                ui.data_mut(|d| d.insert_temp(memory, n));
+                n
+            }
+            Passes::Unlimited => ui.data(|d| d.get_temp(memory)).unwrap_or(1),
+        };
+        let count = ui
+            .add_enabled(!unlimited, egui::DragValue::new(&mut n).range(1..=Passes::MAX).speed(0.1))
+            .on_hover_text("How many times Listen and a recording go through the selected measures, then stop. Drag, or type a number.");
+        let endless = ui.checkbox(&mut unlimited, "unlimited").on_hover_text("Go on until you stop");
+        if endless.changed() {
+            *passes = if unlimited { Passes::Unlimited } else { Passes::new(n) };
+        } else if count.changed() {
+            *passes = Passes::new(n);
+        }
+        count.union(endless)
+    })
+    .inner
 }
 
 /// A slider with its `caption` in front of it:
@@ -261,6 +259,23 @@ mod tests {
         assert_eq!(bars, 3);
         frame(&ctx, wheel_at(at, -9.0), |ui| _ = draw(ui, &mut bars));
         assert_eq!(bars, 0, "back to the zero value, which is shown as \"auto\"");
+    }
+
+    #[test]
+    fn the_unlimited_box_gives_the_count_back_when_it_is_unticked() {
+        let ctx = egui::Context::default();
+        let mut value = Passes::Count(3);
+        let mut rect = Rect::NOTHING;
+        frame(&ctx, vec![], |ui| rect = passes(ui, &mut value).rect);
+        // The tick box and its word are at the right end.
+        let at = Pos2::new(rect.right() - 10.0, rect.center().y);
+        let click = |pressed| Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+        for want in [Passes::Unlimited, Passes::Count(3)] {
+            for events in [vec![Event::PointerMoved(at)], vec![click(true)], vec![click(false)]] {
+                frame(&ctx, events, |ui| _ = passes(ui, &mut value));
+            }
+            assert_eq!(value, want);
+        }
     }
 
     #[test]

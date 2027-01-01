@@ -176,6 +176,9 @@ fn the_hands_are_compared_when_the_score_names_them() {
         .collect();
     let r = analyze(&expected, &hits, &Tolerances::default(), Seconds::INFINITY);
     assert_eq!(r.hands.len(), 2);
+    for (_, hs) in &r.hands {
+        assert!(hs.expected > 0 && hs.score > 0.0 && hs.score <= 100.0, "{hs:?}");
+    }
     let (right, left) = (r.hands[0].1, r.hands[1].1);
     assert_eq!((right.hit, left.hit), (8, 8));
     assert!((left.mean_dt_ms - 12.0).abs() < 1e-6 && right.mean_dt_ms.abs() < 1e-6);
@@ -252,4 +255,21 @@ fn another_model_changes_the_score_and_the_letters() {
     assert!(r.overall != shipped.overall);
     assert_eq!(r.letter_in(&only_accuracy), "E");
     assert_eq!(shipped.letter_in(&ScoringModel::default()), "D");
+}
+
+#[test]
+fn a_hand_that_misses_is_rated_below_the_one_that_plays() {
+    let expected: Vec<Expected> = (0..16)
+        .map(|i| Expected { hand: Some(if i % 2 == 0 { Hand::Right } else { Hand::Left }), ..exp(i as f64 * 0.2, Lane::Snare) })
+        .collect();
+    // Every right stroke on time, no left stroke at all.
+    let hits: Vec<Hit> = expected
+        .iter()
+        .filter(|e| e.hand == Some(Hand::Right))
+        .map(|e| Hit { t: e.t, note: 38, velocity: 80, lane: Lane::Snare })
+        .collect();
+    let r = analyze(&expected, &hits, &Tolerances::default(), Seconds::INFINITY);
+    let (right, left) = (r.hands[0].1, r.hands[1].1);
+    assert!(right.score > 99.0 && right.accuracy > 0.99, "{right:?}");
+    assert_eq!((left.score, left.accuracy, left.expected, left.letter()), (0.0, 0.0, 8, "E"));
 }

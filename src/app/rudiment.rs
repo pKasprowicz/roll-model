@@ -16,9 +16,6 @@ use crate::widgets;
 /// How much the tempo goes up after a clean take when the ladder is on.
 const LADDER_STEP: f32 = 5.0;
 
-/// The width from which the whole choice of a rudiment fits on one row.
-const PICKER_IN_ONE_ROW: f32 = 1000.0;
-
 /// What the Rudiments tab remembers while the program runs (the chosen rudiment and its
 /// repetitions are settings, kept in `Config`).
 /// What a rudiment's score was built from: the rudiment, the repetitions and the lead.
@@ -45,8 +42,6 @@ struct Picked {
     chosen: Option<u8>,
     /// Prev (-1) or Next (1).
     steps: i32,
-    repeats: usize,
-    lead: Lead,
 }
 
 impl DrumApp {
@@ -216,8 +211,8 @@ impl DrumApp {
         widgets::hint(ui, r.about);
         ui.horizontal_wrapped(|ui| {
             widgets::hint(ui, "Sticking");
-            ui.label(RichText::new(r.sticking()).monospace().strong());
-            widgets::hint(ui, "(right lead; flams and drags: the small letter is the grace note)");
+            ui.label(RichText::new(r.sticking_led(self.rudiment_lead())).monospace().strong());
+            widgets::hint(ui, "(flams and drags: the small letter is the grace note)");
             if let Some(best) = self.progress.best_bpm.get(&r.number) {
                 ui.label(RichText::new(format!("· best clean tempo {best:.0} BPM")).color(theme::GREEN));
             }
@@ -235,61 +230,39 @@ impl DrumApp {
             self.transport_row(ui, running, n_measures, None);
             self.control_deck(ui, running, None);
         });
+        // The deck may have changed the repetitions or the hand.
+        self.ensure_rudiment();
+        let n_measures = self.practice.score.as_ref().map_or(n_measures, |s| s.measures().len());
         self.score_body(ui, running, n_measures);
     }
 
-    /// Draws the choice of the rudiment, how often it repeats and which hand starts, and returns
-    /// what was asked; nothing is changed here, `apply_picked` does that.
+    /// Draws the choice of the rudiment and returns what was asked; nothing is changed here,
+    /// `apply_picked` does that.
     fn rudiment_picker(&mut self, ui: &mut egui::Ui, running: bool) -> Picked {
         let mut chosen: Option<u8> = None;
         let mut steps = 0;
-        let mut lead = self.rudiment_lead();
-        let mut repeats = self.cfg.rudiment_repeats;
-        // In a narrow window the repetitions and the lead go on a row of their own.
-        let one_row = ui.available_width() >= PICKER_IN_ONE_ROW;
-        let which = |ui: &mut egui::Ui, app: &mut DrumApp, steps: &mut i32, chosen: &mut Option<u8>| {
-            if ui.button("Prev").on_hover_text("The previous rudiment").clicked() {
-                *steps = -1;
-            }
-            let current = app.rudiment();
-            let title = format!("{}. {}", current.number, current.name);
-            ui.menu_button(RichText::new(title).strong(), |ui| {
-                ui.set_min_width(340.0);
-                *chosen = app.rudiment_list(ui);
-            });
-            if ui.button("Next").on_hover_text("The next rudiment").clicked() {
-                *steps = 1;
-            }
-        };
-        let how = |ui: &mut egui::Ui, repeats: &mut usize, lead: &mut Lead| {
-            widgets::Slider::new("repeats", repeats, 1..=MAX_REPEATS).show(ui);
-            ui.label("lead");
-            for l in Lead::ALL {
-                ui.selectable_value(lead, l, l.label());
-            }
-        };
         ui.add_enabled_ui(!running, |ui| {
             ui.horizontal(|ui| {
-                which(ui, self, &mut steps, &mut chosen);
-                if one_row {
-                    how(ui, &mut repeats, &mut lead);
+                if ui.button("Prev").on_hover_text("The previous rudiment").clicked() {
+                    steps = -1;
+                }
+                let current = self.rudiment();
+                let title = format!("{}. {}", current.number, current.name);
+                ui.menu_button(RichText::new(title).strong(), |ui| {
+                    ui.set_min_width(340.0);
+                    chosen = self.rudiment_list(ui);
+                });
+                if ui.button("Next").on_hover_text("The next rudiment").clicked() {
+                    steps = 1;
                 }
             });
-            if !one_row {
-                ui.horizontal(|ui| how(ui, &mut repeats, &mut lead));
-            }
         });
-        Picked { chosen, steps, repeats, lead }
+        Picked { chosen, steps }
     }
 
-    /// Does what the picker asked: the repetitions and the lead first, then the other rudiment, and
-    /// then the score is built again if anything it depends on changed.
+    /// Does what the picker asked and builds the score again if anything it depends on changed.
     fn apply_picked(&mut self, picked: Picked) {
-        let Picked { chosen, steps, repeats, lead } = picked;
-        self.cfg.rudiment_repeats = repeats;
-        if lead != self.rudiment_lead() {
-            self.rud.lead = Some(lead);
-        }
+        let Picked { chosen, steps } = picked;
         if let Some(n) = chosen {
             self.select_rudiment(n);
         }
@@ -297,6 +270,35 @@ impl DrumApp {
             self.step_rudiment(steps);
         }
         self.ensure_rudiment();
+    }
+
+    /// The group of the control deck that says what one pass of a rudiment is: how many times the
+    /// pattern is played in it and which hand starts. `ensure_rudiment` is called after the deck.
+    pub(super) fn rudiment_group(&mut self, ui: &mut egui::Ui, rows: egui::Grid, running: bool) {
+        ui.label(RichText::new("Rudiment").small().strong());
+        ui.add_enabled_ui(!running, |ui| {
+            rows.show(ui, |ui| {
+                widgets::Slider::new("per pass", &mut self.cfg.rudiment_repeats, 1..=MAX_REPEATS)
+                    .suffix("×")
+                    .show_in_grid(ui)
+                    .on_hover_text("How many times the pattern is played in one pass, one bar each");
+                ui.end_row();
+                ui.label("start with");
+                ui.end_row();
+            });
+            // A buzz roll is one held note: it names no hand.
+            let buzz = self.rudiment().cell().strokes.iter().all(|s| s.buzz);
+            ui.add_enabled_ui(!buzz, |ui| {
+                ui.horizontal(|ui| {
+                    let mut lead = self.rudiment_lead();
+                    for (l, name) in [(Lead::Right, "Right"), (Lead::Left, "Left"), (Lead::Alternate, "Alternate")] {
+                        if ui.selectable_value(&mut lead, l, name).changed() {
+                            self.rud.lead = Some(lead);
+                        }
+                    }
+                });
+            });
+        });
     }
 
     /// The menu of all rudiments by family, with a search box; returns the one clicked.
@@ -480,8 +482,8 @@ mod tests {
         assert_eq!(before, (app.cfg.rudiment_repeats, app.cfg.rudiment, app.practice.score.as_ref().map(|s| s.measures().len())));
 
         // What the picker asked for is applied in one place, and the score is built for it.
-        let lead = app.rudiment_lead();
-        app.apply_picked(Picked { chosen: Some(16), steps: 0, repeats: 3, lead });
+        app.cfg.rudiment_repeats = 3;
+        app.apply_picked(Picked { chosen: Some(16), steps: 0 });
         assert_eq!((app.cfg.rudiment, app.cfg.rudiment_repeats), (16, 3));
         assert_eq!(app.practice.score.as_ref().map(|s| s.measures().len()), Some(3), "one bar for each repetition");
     }

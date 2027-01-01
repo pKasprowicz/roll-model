@@ -35,6 +35,7 @@ pub(super) struct Ranged {
 #[derive(Clone, Copy)]
 enum Group {
     Measures,
+    Rudiment,
     Tempo,
     Passes,
     Sound,
@@ -44,6 +45,7 @@ impl Group {
     fn title(self) -> &'static str {
         match self {
             Group::Measures => "Measures",
+            Group::Rudiment => "Rudiment",
             Group::Tempo => "Tempo",
             Group::Passes => "Passes",
             Group::Sound => "Sound",
@@ -224,7 +226,7 @@ impl DrumApp {
         let groups: &[Group] = if ranged.is_some() {
             &[Group::Measures, Group::Tempo, Group::Passes, Group::Sound]
         } else {
-            &[Group::Tempo, Group::Passes, Group::Sound]
+            &[Group::Rudiment, Group::Tempo, Group::Passes, Group::Sound]
         };
         let gap = ui.spacing().item_spacing.x;
         let columns = if ui.available_width() >= ALL_GROUPS_IN_A_ROW { groups.len() } else { 2 };
@@ -247,6 +249,7 @@ impl DrumApp {
                                 .spacing(ui.spacing().item_spacing);
                             match (group, ranged) {
                                 (Group::Measures, Some(r)) => self.measures_group(ui, rows, running, r.n_measures),
+                                (Group::Rudiment, _) => self.rudiment_group(ui, rows, running),
                                 (Group::Tempo, _) => self.tempo_group(ui, rows, running, ranged.map(|r| r.base_bpm), &mut o),
                                 (Group::Passes, _) => passes_group(ui, rows, running, &mut o),
                                 _ => self.sound_group(ui, rows, running, &mut o),
@@ -368,6 +371,11 @@ impl DrumApp {
                 }
                 if r.evaluated > 0 {
                     ui.label(RichText::new(format!("{:.0} {}", r.overall, r.letter())).size(18.0).strong());
+                    // A rudiment says which hand plays what: each is rated too.
+                    for (hand, hs) in r.hands.iter().filter(|(_, hs)| hs.expected > 0) {
+                        ui.label(RichText::new(format!("{} {:.0} {}", hand.letter(), hs.score, hs.letter())).strong())
+                            .on_hover_text(format!("{}: accuracy {:.0}%, by the written sticking", hand.label(), hs.accuracy * 100.0));
+                    }
                     ui.label(format!(
                         "accuracy {:.0}% · {} perfect · {} good · {} ok · {} wrong pad · {} missed · {} extra · timing {:+.0} ± {:.0} ms",
                         r.accuracy * 100.0,

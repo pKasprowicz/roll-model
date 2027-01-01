@@ -23,7 +23,7 @@
     <li><a href="#score">The Score tab</a>
       <ol><li><a href="#score-load">Loading a score</a></li><li><a href="#score-range">Range and tempo</a></li><li><a href="#score-listen">Listen</a></li><li><a href="#score-record">Record</a></li><li><a href="#score-colours">Reading the colours</a></li><li><a href="#score-layout">Layout and zoom</a></li></ol></li>
     <li><a href="#rudiments">The Rudiments tab</a>
-      <ol><li><a href="#rud-choose">Choosing a rudiment</a></li><li><a href="#rud-repeat">Repeats and lead</a></li><li><a href="#rud-tempo">Tempo and progress</a></li><li><a href="#rud-grading">How rudiments are graded</a></li><li><a href="#rud-notation">Reading the notation</a></li></ol></li>
+      <ol><li><a href="#rud-choose">Choosing a rudiment</a></li><li><a href="#rud-repeat">One pass and the starting hand</a></li><li><a href="#rud-tempo">Tempo and progress</a></li><li><a href="#rud-grading">How rudiments are graded</a></li><li><a href="#rud-notation">Reading the notation</a></li></ol></li>
     <li><a href="#metronome">The Metronome tab</a></li>
     <li><a href="#results">The Results tab</a></li>
     <li><a href="#settings">Settings</a>
@@ -250,7 +250,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <p>A MIDI file (<code>.mid</code>) opens too; the notes are laid on bars for you, and a <em>MIDI import</em> menu beside <em>Layout</em> changes how. See <a href="#midi">MIDI files</a>.</p>
 
 <h3 id="score-range">Range and tempo</h3>
-<p>The top row has Record and Listen, the title of the score and, at the right end, how the score is shown: <em>zoom</em>, <em>follow</em> and <em>Layout</em>. Under it the settings stand in four groups whose sliders line up: <em>Measures</em>, <em>Tempo</em> (with the BPM in its title), <em>Passes</em> and <em>Sound</em>. In a narrow window the groups stand two by two. The Rudiments tab has the last three.</p>
+<p>The top row has Record and Listen, the title of the score and, at the right end, how the score is shown: <em>zoom</em>, <em>follow</em> and <em>Layout</em>. Under it the settings stand in four groups whose sliders line up: <em>Measures</em>, <em>Tempo</em> (with the BPM in its title), <em>Passes</em> and <em>Sound</em>. In a narrow window the groups stand two by two. The Rudiments tab has its <em>Rudiment</em> group in place of <em>Measures</em>.</p>
 <table>
 <thead><tr><th>Control</th><th>What it does</th></tr></thead>
 <tbody>
@@ -258,7 +258,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <tr><td><em>tempo</em></td><td>25&ndash;150 % of the written tempo, with the resulting BPM in the title of the group. The score's own tempo changes are respected.</td></tr>
 <tr><td><em>click (K)</em></td><td>Switches the metronome on or off at any moment, also while playing or recording. The count-in always sounds.</td></tr>
 <tr><td><em>notes in Listen</em></td><td>Plays the notes of the score in Listen. Switch them off to use Listen as a click track of the selected bars.</td></tr>
-<tr><td><em>passes</em></td><td>How many times Listen goes through the selected bars (or the rudiment): 1 to 99, or <em>unlimited</em> at the top, then it stops by itself. <b>Recording</b> uses it too: one take per pass, one after the other, each with its own count-in (set <em>count-in</em> to 0 for none), and when the last is done the status line sums them up (overall score of each, and the mean). Stop (R or Esc) ends the run, and says how many passes were recorded; each pass is a take of its own in the Results tab. With <em>tap'n'go</em> on, the recording waits after each pass, shown by a strip above the status line, until you hit any pad; tempo, range and score stay locked meanwhile. The box is locked while a recording runs. Drag the number or type it. Lowering it while Listen plays lets the current round finish. A count is remembered between sessions; <em>unlimited</em> is not, the program starts with it off.</td></tr>
+<tr><td><em>passes</em></td><td>How many times Listen goes through the selected bars (or the rudiment): 1 to 99, then it stops by itself; or tick <em>unlimited</em> beside it. <b>Recording</b> uses it too: one take per pass, one after the other, each with its own count-in (set <em>count-in</em> to 0 for none), and when the last is done the status line sums them up (overall score of each, and the mean). Stop (R or Esc) ends the run, and says how many passes were recorded; each pass is a take of its own in the Results tab. With <em>tap'n'go</em> on, the recording waits after each pass, shown by a strip above the status line, until you hit any pad; tempo, range and score stay locked meanwhile. The box is locked while a recording runs. Drag the number or type it. Lowering it while Listen plays lets the current round finish. A count is remembered between sessions; <em>unlimited</em> is not, the program starts with it off.</td></tr>
 <tr><td><em>ramp +</em></td><td>A tempo ramp for Listen with more than one pass: the tempo rises by this many per cent of the written tempo every <em>every</em> passes (2 passes at 80 %, then 85 %, and so on), up to three times the starting tempo. The label next to the Listen button shows the tempo in force. Set at the next start of Listen; <em>off</em> by default.</td></tr>
 <tr><td><em>count-in</em></td><td>0&ndash;2 bars of clicks before the music (and before recording).</td></tr>
 <tr><td><em>in Listen</em></td><td>Whether Listen starts with the count-in too. Switch it off to hear the music at once; a recording always has the count-in.</td></tr>
@@ -312,11 +312,11 @@ cargo build --release --no-default-features          # without the sound card (d
 <ul>
 <li><strong>Prev</strong> and <strong>Next</strong> step through the list.</li>
 <li>The button with the rudiment's name opens the list, grouped by family. Type in <em>Search</em> to narrow it (by name or number), and tick <em>Only the original 26 (NARD)</em> to list just those. Hover an entry for a one-line description. Rudiments you have played cleanly show their best tempo.</li>
-<li>Below the title are the one-line description, the <em>sticking</em> written out (right-hand lead; in flams and drags a lower-case letter is the grace note) and the best clean tempo.</li>
+<li>Below the title are the one-line description, the <em>sticking</em> written out (for the chosen starting hand; in flams and drags a lower-case letter is the grace note) and the best clean tempo.</li>
 </ul>
 
-<h3 id="rud-repeat">Repeats and lead</h3>
-<p>Instead of the <em>Measures</em> range, a rudiment has <em>repeats</em>: how many times the pattern is written one after the other, one bar each. That whole row of bars is the exercise. Press <em>Listen</em> with <em>loop</em> on to hear it endlessly while you get the feel.</p>
+<h3 id="rud-repeat">One pass and the starting hand</h3>
+<p>Instead of the <em>Measures</em> group, a rudiment has the <em>Rudiment</em> group. <em>per pass</em> says how many times the pattern is played in one pass (1 to 32), written one bar each; that whole row of bars is the exercise, and <em>passes</em> says how often it is gone through. Tick <em>unlimited</em> beside <em>passes</em> to hear it endlessly while you get the feel. <em>start with</em> chooses the hand that starts: <em>Right</em>, <em>Left</em> (the mirror image) or <em>Alternate</em>; the sticking under the title follows it.</p>
 <p><em>Lead</em> chooses which hand starts each repetition:</p>
 <table>
 <thead><tr><th>Lead</th><th>Meaning</th></tr></thead>
@@ -325,7 +325,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <tr><td>Left</td><td>The mirror image: every repetition starts with the left hand.</td></tr>
 <tr><td>Alternate</td><td>Right, then left, then right again&hellip;</td></tr>
 </tbody></table>
-<p>Each rudiment starts with the lead that lets its repetitions flow without playing one hand twice in a row at the join. A five stroke roll (<span class="mono">R R L L R</span>) therefore starts as <em>Alternate</em> (R-lead then L-lead), a paradiddle as <em>Right</em> (its pattern already contains both leads). You can still click a bar to narrow the range, as on the Score tab.</p>
+<p>Each rudiment starts with the starting hand that lets its repetitions flow without playing one hand twice in a row at the join. A five stroke roll (<span class="mono">R R L L R</span>) therefore starts as <em>Alternate</em> (R-lead then L-lead), a paradiddle as <em>Right</em> (its pattern already contains both leads). You can still click a bar to narrow the range, as on the Score tab.</p>
 
 <h3 id="rud-tempo">Tempo and progress</h3>
 <ul>
@@ -341,7 +341,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <p>Grading works as for a score (<a href="#grading">How grading works</a>), with differences made for fast, repeated patterns:</p>
 <ul>
 <li><strong>The hit window follows the notes.</strong> The usual &plusmn;100 ms would reach several strokes of a fast rudiment. For rudiments the window is 45 % of the distance to the neighbouring strokes (never below your <em>perfect</em> tolerance), so a hit can never be within reach of two strokes at once.</li>
-<li><strong>Hands are compared.</strong> A drum module cannot tell which hand struck, but the expected hand of every stroke is known. The Results tab has a <em>Hands</em> table (strokes hit, average offset, average velocity of unaccented strokes for each hand), and the feedback tells you when one hand is behind the other or plays softer.</li>
+<li><strong>Hands are compared.</strong> A drum module cannot tell which hand struck, but the expected hand of every stroke is known. Each hand gets a rating of its own (0&ndash;100 and a letter), from the accuracy and timing of its strokes; an extra hit belongs to neither. It stands beside the grade above the score. The Results tab has a <em>Hands</em> table (rating, accuracy, strokes hit, average offset, average velocity of unaccented strokes for each hand), and the feedback tells you when one hand is behind the other or plays softer.</li>
 <li><strong>Flams and drags are grace notes.</strong> The soft grace notes are expected 35 ms before the main stroke (a drag's earlier note 70 ms). Playing them is never required and never counts as an extra hit; skipping them is not a miss.</li>
 <li><strong>Accents</strong> are graded by velocity like accents in a score.</li>
 </ul>
@@ -387,7 +387,7 @@ cargo build --release --no-default-features          # without the sound card (d
 <tr><td>Feedback</td><td>Plain sentences about the main weaknesses: dragging or rushing, drift, uneven timing, instruments with many misses or extra hits, and for rudiments the hands.</td></tr>
 <tr><td>Timing distribution</td><td>A histogram of all offsets from early to late, coloured by grade.</td></tr>
 <tr><td>Per instrument</td><td>For each instrument: expected, hit, missed, wrong pad, extra, offset and velocity.</td></tr>
-<tr><td>Hands</td><td>(Rudiments) strokes, offset and velocity per hand.</td></tr>
+<tr><td>Hands</td><td>(Rudiments) rating, accuracy, strokes, offset and velocity per hand.</td></tr>
 <tr><td>Session history</td><td>Every take since the program started: measures (or rudiment), BPM, score, accuracy, timing and extras. Not saved when you quit.</td></tr>
 </tbody></table>
 <h3>History and pictures of a take</h3>
