@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::analysis::Tolerances;
 use crate::drums::{format_note_list, parse_note_list, Lane, NoteMap};
-use crate::rudiments::{self, DEFAULT_REPEATS, MAX_REPEATS};
+use crate::rudiments::{self, DEFAULT_REPEATS, DEFAULT_SECONDS, MAX_REPEATS, MAX_SECONDS, MIN_SECONDS};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
@@ -84,6 +84,9 @@ pub struct Config {
     /// The Rudiments tab: the rudiment chosen (PAS number, 1 to 40) and how often it is repeated.
     pub rudiment: u8,
     pub rudiment_repeats: usize,
+    /// A pass lasts about `rudiment_seconds` instead: the repetitions then follow the tempo.
+    pub rudiment_timed: bool,
+    pub rudiment_seconds: u32,
     /// List only the original NARD Standard 26.
     pub rudiment_nard_only: bool,
     /// Raise the tempo after every clean take.
@@ -215,6 +218,8 @@ impl Default for Config {
             controller_port: String::new(),
             rudiment: 1,
             rudiment_repeats: DEFAULT_REPEATS,
+            rudiment_timed: false,
+            rudiment_seconds: DEFAULT_SECONDS,
             rudiment_nard_only: false,
             rudiment_ladder: false,
             rudiment_bpm: BTreeMap::new(),
@@ -768,6 +773,8 @@ const KEYS: &[Key] = &[
     key!("trigger_second", c.trigger_second, LaneName),
     key!("rudiment", c.rudiment, RudimentNumber),
     key!("rudiment_repeats", c.rudiment_repeats, number(1, MAX_REPEATS)),
+    key!("rudiment_timed", c.rudiment_timed, Flag),
+    key!("rudiment_seconds", c.rudiment_seconds, number(MIN_SECONDS, MAX_SECONDS)),
     key!("rudiment_nard_only", c.rudiment_nard_only, Flag),
     key!("rudiment_ladder", c.rudiment_ladder, Flag),
     key!("rudiment_click", c.rudiments.click, Flag),

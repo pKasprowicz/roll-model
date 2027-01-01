@@ -69,11 +69,12 @@ pub struct Slider<'a, N: Numeric> {
     suffix: &'a str,
     step: f64,
     zero_text: Option<&'a str>,
+    clock: bool,
 }
 
 impl<'a, N: Numeric> Slider<'a, N> {
     pub fn new(caption: &'a str, value: &'a mut N, range: RangeInclusive<N>) -> Self {
-        Slider { caption, value, range, suffix: "", step: 1.0, zero_text: None }
+        Slider { caption, value, range, suffix: "", step: 1.0, zero_text: None, clock: false }
     }
 
     /// Text after the number (" ms", "%").
@@ -90,6 +91,12 @@ impl<'a, N: Numeric> Slider<'a, N> {
 
     pub fn zero_text(mut self, text: &'a str) -> Self {
         self.zero_text = Some(text);
+        self
+    }
+
+    /// The value is a number of seconds, shown and typed as minutes and seconds ("1:30").
+    pub fn clock(mut self) -> Self {
+        self.clock = true;
         self
     }
 
@@ -114,7 +121,7 @@ impl<'a, N: Numeric> Slider<'a, N> {
 
     /// The slider and its value box, without the caption.
     fn control(self, ui: &mut Ui) -> Drawn<'a, N> {
-        let Slider { caption: _, value, range, suffix, step, zero_text } = self;
+        let Slider { caption: _, value, range, suffix, step, zero_text, clock: as_clock } = self;
         let (lo, hi) = (range.start().to_f64(), range.end().to_f64());
         // Show only as many decimals as the step needs ("100%", not "100.0%").
         let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil().clamp(0.0, 6.0) as usize };
@@ -123,9 +130,21 @@ impl<'a, N: Numeric> Slider<'a, N> {
             let zero = zero.to_string();
             slider = slider.custom_formatter(move |n, _| if n == 0.0 { zero.clone() } else { format!("{n}") });
         }
+        if as_clock {
+            slider = slider.custom_formatter(|n, _| clock(n)).custom_parser(|text| match text.split_once(':') {
+                Some((m, s)) => Some(m.trim().parse::<f64>().ok()? * 60.0 + s.trim().parse::<f64>().ok()?),
+                None => text.trim().parse().ok(),
+            });
+        }
         let response = ui.add(slider);
         Drawn { response, value, lo, hi, step }
     }
+}
+
+/// Seconds as minutes and seconds.
+pub fn clock(seconds: f64) -> String {
+    let whole = seconds.round() as u64;
+    format!("{}:{:02}", whole / 60, whole % 60)
 }
 
 /// A slider that is on screen and has not yet been given the wheel.

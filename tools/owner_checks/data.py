@@ -483,7 +483,7 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A12", "A. The current build", "Unlimited passes, repetitions per pass and a rating for each hand", ["–"], "a develop build after 0.11.0-rc.4; the V31",
+    "A12", "A. The current build", "Unlimited passes, the length of a pass and a rating for each hand", ["–"], "a develop build after 0.11.0-rc.4; the V31",
     "5 min", "keeping these in the next release",
     "<p><b>What changed.</b> <i>unlimited</i> is a tick box beside <i>passes</i>; Rudiments has <i>per pass</i> and <i>start with</i>, "
     "and each hand is rated.</p>",
@@ -491,6 +491,7 @@ CHECKS.append(check(
     [page("Steps", [
         step("endless", "Set passes to 3, tick <b>unlimited</b>, then untick it.", "The field greys out while ticked and shows 3 again after."),
         step("perpass", "Set <b>per pass</b> to 2, then 8; press Listen each time.", "One pass is 2 bars, then 8 bars."),
+        step("timed", "Tick <b>by time</b>, set 1:00, press Listen; then change the tempo.", "The group's title shows repetitions and time near 1:00; the count follows the tempo; Listen lasts that long after the count-in."),
         step("hand", "Choose <b>Left</b> under <b>start with</b>.", "The sticking and the letters under the notes start with the left hand."),
         step("rate", "Record a take playing one hand clearly late or softer.", "Beside the grade stand R and L ratings; the weaker hand is rated lower."),
         step("view", "Is a rating per hand by the written sticking useful to you?", None,

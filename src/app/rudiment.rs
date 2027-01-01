@@ -7,7 +7,7 @@ use egui::RichText;
 
 use super::{DrumApp, Source, Tab, CLEAN_TAKE};
 use crate::practice_tempo::PracticeTempo;
-use crate::rudiments::{self, Family, Lead, Rudiment, MAX_REPEATS};
+use crate::rudiments::{self, Family, Lead, Rudiment, MAX_REPEATS, MAX_SECONDS, MIN_SECONDS};
 use crate::theme;
 use crate::widgets;
 
@@ -53,6 +53,16 @@ impl DrumApp {
         self.rud.lead.unwrap_or_else(|| self.rudiment().default_lead())
     }
 
+    /// How many times the pattern is played in one pass: what is set, or what comes nearest to the
+    /// time set at the tempo in force.
+    fn rudiment_bars(&self) -> usize {
+        if self.cfg.rudiment_timed {
+            self.rudiment().repeats_for(self.cfg.rudiment_seconds, f64::from(self.practice.tempo.value()))
+        } else {
+            self.cfg.rudiment_repeats
+        }
+    }
+
     /// Shows `tab`, with the practice source it belongs to in place.
     pub(super) fn show_tab(&mut self, tab: Tab) {
         self.view.tab = tab;
@@ -79,14 +89,16 @@ impl DrumApp {
             return;
         }
         let r = self.rudiment();
-        let params = BuiltRudiment { number: r.number, repeats: self.cfg.rudiment_repeats, lead: self.rudiment_lead() };
+        let another = self.rud.built.is_none_or(|b| b.number != r.number);
+        if another {
+            // The tempo of the rudiment that goes is kept before the next one's takes its place,
+            // which comes first: a timed pass is as long as the tempo says.
+            self.remember_tempo();
+            self.practice.tempo = PracticeTempo::Bpm(self.cfg.rudiment_bpm.get(&r.number).copied().unwrap_or(r.default_bpm() as f32));
+        }
+        let params = BuiltRudiment { number: r.number, repeats: self.rudiment_bars(), lead: self.rudiment_lead() };
         if self.rud.built == Some(params) && self.practice.score.is_some() {
             return;
-        }
-        let another = self.rud.built.is_none_or(|b| b.number != params.number);
-        if another {
-            // The tempo of the rudiment that goes is kept before the next one's takes its place.
-            self.remember_tempo();
         }
         let score = r.build(params.repeats, params.lead);
         self.practice.range_from = 0;
@@ -97,7 +109,6 @@ impl DrumApp {
         self.score_gen += 1;
         self.rud.built = Some(params);
         if another {
-            self.practice.tempo = PracticeTempo::Bpm(self.cfg.rudiment_bpm.get(&r.number).copied().unwrap_or(r.default_bpm() as f32));
             self.view.status = format!("Rudiment {}: {} — {}", r.number, r.name, r.sticking());
         }
     }
@@ -149,7 +160,9 @@ impl DrumApp {
     }
 
     pub(super) fn step_repeats(&mut self, steps: i32) {
-        let n = (self.cfg.rudiment_repeats as i32 + steps).clamp(1, MAX_REPEATS as i32) as usize;
+        // Counting repetitions by hand (a controller's knob) leaves the timed pass.
+        let n = (self.rudiment_bars() as i32 + steps).clamp(1, MAX_REPEATS as i32) as usize;
+        self.cfg.rudiment_timed = false;
         self.cfg.rudiment_repeats = n;
         self.ensure_rudiment();
     }
@@ -275,13 +288,27 @@ impl DrumApp {
     /// The group of the control deck that says what one pass of a rudiment is: how many times the
     /// pattern is played in it and which hand starts. `ensure_rudiment` is called after the deck.
     pub(super) fn rudiment_group(&mut self, ui: &mut egui::Ui, rows: egui::Grid, running: bool) {
-        ui.label(RichText::new("Rudiment").small().strong());
+        let (r, bpm) = (self.rudiment(), f64::from(self.practice.tempo.value()));
+        let bars = self.rudiment_bars();
+        ui.label(RichText::new(format!("Rudiment · {bars}× = {}", widgets::clock(r.seconds_of(bars, bpm)))).small().strong())
+            .on_hover_text("Repetitions in one pass, and how long that is at this tempo (the count-in not counted)");
         ui.add_enabled_ui(!running, |ui| {
             rows.show(ui, |ui| {
-                widgets::Slider::new("per pass", &mut self.cfg.rudiment_repeats, 1..=MAX_REPEATS)
-                    .suffix("×")
-                    .show_in_grid(ui)
-                    .on_hover_text("How many times the pattern is played in one pass, one bar each");
+                if self.cfg.rudiment_timed {
+                    widgets::Slider::new("time", &mut self.cfg.rudiment_seconds, MIN_SECONDS..=MAX_SECONDS)
+                        .step(15.0)
+                        .clock()
+                        .show_in_grid(ui)
+                        .on_hover_text("About how long one pass lasts: as many whole repetitions as come nearest at the tempo");
+                } else {
+                    widgets::Slider::new("per pass", &mut self.cfg.rudiment_repeats, 1..=MAX_REPEATS)
+                        .suffix("×")
+                        .show_in_grid(ui)
+                        .on_hover_text("How many times the pattern is played in one pass, one bar each");
+                }
+                ui.end_row();
+                ui.label("");
+                ui.checkbox(&mut self.cfg.rudiment_timed, "by time");
                 ui.end_row();
                 ui.label("start with");
                 ui.end_row();
@@ -486,6 +513,31 @@ mod tests {
         app.apply_picked(Picked { chosen: Some(16), steps: 0 });
         assert_eq!((app.cfg.rudiment, app.cfg.rudiment_repeats), (16, 3));
         assert_eq!(app.practice.score.as_ref().map(|s| s.measures().len()), Some(3), "one bar for each repetition");
+    }
+
+    #[test]
+    fn a_timed_pass_has_the_repetitions_that_fit_the_tempo() {
+        let mut app = on_rudiments();
+        app.select_rudiment(20); // 2 beats to a repetition
+        app.cfg.rudiment_timed = true;
+        app.cfg.rudiment_seconds = 60;
+        let bars = |app: &mut DrumApp| {
+            app.ensure_rudiment();
+            app.practice.score.as_ref().unwrap().measures().len()
+        };
+        app.practice.tempo = PracticeTempo::Bpm(120.0);
+        assert_eq!(bars(&mut app), 60);
+        app.practice.tempo = PracticeTempo::Bpm(90.0);
+        assert_eq!(bars(&mut app), 45);
+        assert_eq!(app.practice.range_to, 44, "the whole of it is practised");
+        // Another rudiment is measured at its own tempo, not at the one left behind.
+        app.select_rudiment(16);
+        let r = app.rudiment();
+        assert_eq!(bars(&mut app), r.repeats_for(60, r.default_bpm()));
+        // Counting by hand leaves the timed pass.
+        app.step_repeats(1);
+        assert!(!app.cfg.rudiment_timed);
+        assert_eq!(bars(&mut app), MAX_REPEATS.min(app.cfg.rudiment_repeats));
     }
 
     #[test]

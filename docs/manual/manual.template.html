@@ -316,7 +316,7 @@ cargo build --release --no-default-features          # without the sound card (d
 </ul>
 
 <h3 id="rud-repeat">One pass and the starting hand</h3>
-<p>Instead of the <em>Measures</em> group, a rudiment has the <em>Rudiment</em> group. <em>per pass</em> says how many times the pattern is played in one pass (1 to 32), written one bar each; that whole row of bars is the exercise, and <em>passes</em> says how often it is gone through. Tick <em>unlimited</em> beside <em>passes</em> to hear it endlessly while you get the feel. <em>start with</em> chooses the hand that starts: <em>Right</em>, <em>Left</em> (the mirror image) or <em>Alternate</em>; the sticking under the title follows it.</p>
+<p>Instead of the <em>Measures</em> group, a rudiment has the <em>Rudiment</em> group. <em>per pass</em> says how many times the pattern is played in one pass (1 to 32), written one bar each; that whole row of bars is the exercise, and <em>passes</em> says how often it is gone through. Tick <em>unlimited</em> beside <em>passes</em> to hear it endlessly while you get the feel. Tick <em>by time</em> to set how long one pass lasts instead (15 seconds to 10 minutes): the pass gets the whole number of repetitions that comes nearest at the tempo, so the real time, shown in the title of the group beside the count, may differ a little. It changes with the tempo, also when the <em>ladder</em> raises it, and a take shown on the tab is then cleared (the Results tab keeps it). <em>start with</em> chooses the hand that starts: <em>Right</em>, <em>Left</em> (the mirror image) or <em>Alternate</em>; the sticking under the title follows it.</p>
 <p><em>Lead</em> chooses which hand starts each repetition:</p>
 <table>
 <thead><tr><th>Lead</th><th>Meaning</th></tr></thead>
@@ -700,7 +700,7 @@ ring  = tempo -&gt; cc 20 scale=127      # a plain value 0 to 127 instead of Mac
 <tr><td><code>metro_bpm</code>, <code>metro_beats</code>, <code>metro_sub</code>, <code>metro_pattern</code>, <code>metro_ramp_bpm</code>, <code>metro_ramp_bars</code></td><td>Metronome tab</td></tr>
 <tr><td><code>ramp_percent</code>, <code>ramp_passes</code></td><td>Tempo ramp of Listen</td></tr>
 <tr><td><code>controller_preset</code>, <code>controller_port</code></td><td>Control surface</td></tr>
-<tr><td><code>rudiment</code>, <code>rudiment_repeats</code>, <code>rudiment_nard_only</code>, <code>rudiment_ladder</code></td><td>Rudiments tab</td></tr>
+<tr><td><code>rudiment</code>, <code>rudiment_repeats</code>, <code>rudiment_timed</code>, <code>rudiment_seconds</code>, <code>rudiment_nard_only</code>, <code>rudiment_ladder</code></td><td>Rudiments tab</td></tr>
 <tr><td><code>rudiment_bpm.N</code>, <code>rudiment_best.N</code></td><td>Tempo last used and best clean tempo of rudiment N</td></tr>
 <tr><td><code>gain.Name</code>, <code>mute.Name</code></td><td>Instrument volume and mute</td></tr>
 <tr><td><code>map.Name</code></td><td>MIDI notes of an instrument</td></tr>

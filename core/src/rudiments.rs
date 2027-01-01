@@ -25,6 +25,12 @@ pub const BASE_BPM: f64 = 100.0;
 pub const MAX_REPEATS: usize = 32;
 /// How many times it is repeated at first.
 pub const DEFAULT_REPEATS: usize = 4;
+/// The times a pass can be set to last, in seconds, and what it is at first.
+pub const MIN_SECONDS: u32 = 15;
+pub const MAX_SECONDS: u32 = 600;
+pub const DEFAULT_SECONDS: u32 = 60;
+/// The most bars a score is built with: ten minutes of one-beat cells at 240 BPM.
+pub const MAX_BARS: usize = 2400;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Family {
@@ -300,11 +306,23 @@ impl Rudiment {
         q.is_empty() || self.name.to_lowercase().contains(&q) || self.number.to_string() == q
     }
 
+    /// How many whole repetitions come nearest to `seconds` at `bpm`: at least one, so the time the
+    /// pass then lasts differs from the one asked for by up to half a repetition.
+    pub fn repeats_for(&self, seconds: u32, bpm: f64) -> usize {
+        let one = self.seconds_of(1, bpm);
+        ((f64::from(seconds) / one).round() as usize).clamp(1, MAX_BARS)
+    }
+
+    /// How long `repeats` repetitions last at `bpm`.
+    pub fn seconds_of(&self, repeats: usize, bpm: f64) -> f64 {
+        repeats as f64 * f64::from(self.cell().beats) * 60.0 / bpm
+    }
+
     /// The rudiment as a score: `repeats` bars, one per repetition of the cell, written at
     /// `BASE_BPM`; it is practised at a tempo in BPM (`PracticeTempo::Bpm`), and the factor to play it at is worked out from the tempo the score is written at.
     pub fn build(&self, repeats: usize, lead: Lead) -> Score {
         let cell = self.cell();
-        let repeats = repeats.clamp(1, MAX_REPEATS);
+        let repeats = repeats.clamp(1, MAX_BARS);
         let (step, head) = Lane::Snare.default_staff();
         let beats = f64::from(cell.beats);
         let mut score = Score {
@@ -404,6 +422,17 @@ mod tests {
             }
             assert!(end <= f64::from(cell.beats) + 1e-9 && end > f64::from(cell.beats) - 1.0, "{}: {end}", r.name);
         }
+    }
+
+    #[test]
+    fn a_time_gives_whole_repetitions_and_the_time_follows_them() {
+        let r = rudiment(20); // the flam: 2 beats to a repetition
+        assert_eq!(r.repeats_for(60, 120.0), 60);
+        assert_eq!(r.repeats_for(60, 90.0), 45);
+        let n = r.repeats_for(15, 70.0); // 8.75 repetitions
+        assert_eq!(n, 9);
+        assert!((r.seconds_of(n, 70.0) - 15.43).abs() < 0.01);
+        assert_eq!(rudiment(15).repeats_for(1, 30.0), 1, "never less than one");
     }
 
     #[test]
@@ -507,7 +536,7 @@ mod tests {
         assert_eq!(drag.notes.iter().map(|n| n.grace_order()).collect::<Vec<_>>(), [2, 1, 0, 2, 1, 0]);
         // The repetitions are limited.
         assert_eq!(r.build(0, Lead::Right).measures.len(), 1);
-        assert_eq!(r.build(1000, Lead::Right).measures.len(), MAX_REPEATS);
+        assert_eq!(r.build(100_000, Lead::Right).measures.len(), MAX_BARS);
     }
 
     #[test]

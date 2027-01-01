@@ -339,6 +339,7 @@ impl DrumApp {
             Action::CountIn => self.opts_mut().count_in_bars = limits::COUNT_IN_BARS.at(x),
             Action::BarsPerRow => self.opts_mut().bars_per_row = limits::BARS_PER_ROW.at(x),
             Action::Repeats => {
+                self.cfg.rudiment_timed = false;
                 self.cfg.rudiment_repeats = 1 + (x * (MAX_REPEATS - 1) as f32).round() as usize;
                 self.ensure_rudiment();
             }
