@@ -16,6 +16,9 @@ use crate::widgets;
 /// How much the tempo goes up after a clean take when the ladder is on.
 const LADDER_STEP: f32 = 5.0;
 
+/// The width of the button that switches between repetitions and time.
+const TOGGLE_WIDTH: f32 = 72.0;
+
 /// What the Rudiments tab remembers while the program runs (the chosen rudiment and its
 /// repetitions are settings, kept in `Config`).
 /// What a rudiment's score was built from: the rudiment, the repetitions and the lead.
@@ -297,10 +300,14 @@ impl DrumApp {
                 // The caption is a button that says how the length of a pass is set, and changes it.
                 let timed = self.cfg.rudiment_timed;
                 let (name, other) = if timed { ("time", "a number of repetitions") } else { ("repeats", "a time") };
+                // Of one width whatever it reads, so that the slider stays where it is.
+                let size = egui::vec2(TOGGLE_WIDTH, ui.spacing().interact_size.y);
                 let toggled = ui
                     .scope(|ui| {
-                        ui.spacing_mut().button_padding.x = 5.0;
-                        ui.button(name).on_hover_text(format!("Click to set the length of a pass by {other} instead")).clicked()
+                        ui.spacing_mut().button_padding.x = 2.0;
+                        ui.add_sized(size, egui::Button::new(name))
+                            .on_hover_text(format!("Click to set the length of a pass by {other} instead"))
+                            .clicked()
                     })
                     .inner;
                 if timed {
