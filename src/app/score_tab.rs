@@ -519,10 +519,11 @@ mod tests {
     #[test]
     fn nothing_on_the_score_and_rudiments_tabs_runs_off_the_right_edge() {
         let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("examples").join("basic_rock_beat.musicxml");
-        for tab in [Tab::Score, Tab::Rudiments] {
+        for (tab, timed) in [(Tab::Score, false), (Tab::Rudiments, false), (Tab::Rudiments, true)] {
             for width in [760.0_f32, 900.0, 1100.0, 1280.0, 1920.0] {
                 let mut app = DrumApp::with_config(Config::default());
                 app.open_file(&sample);
+                app.cfg.rudiment_timed = timed;
                 app.show_tab(tab);
                 let ctx = egui::Context::default();
                 let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width, 800.0));

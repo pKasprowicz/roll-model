@@ -66,8 +66,8 @@ on/off, <code>Esc</code> stop everything.</li>
 <li><b>Score and Rudiments tabs</b> (0.11.0-rc.4 and later): the top row has ⏺ Record, ⏵ Listen and the title, and at the
 right end <i>zoom</i>, <i>follow</i>, <b>Layout</b>. Under it, groups of settings: <i>Measures</i> (Score only), <i>Tempo</i>
 (<i>tempo</i>, <i>ramp +</i>, <i>every</i>), <i>Passes</i> (<b>passes</b>, <i>count-in</i>, <i>in Listen</i>, <i>tap'n'go</i>) and
-<i>Sound</i> (<i>click (K)</i>, <i>volume</i>, <i>notes</i>). On Rudiments <i>Rudiment</i> (<i>per pass</i>, <i>start with</i>) stands in place of
-<i>Measures</i>; in 0.11.0-rc.4 those two are <i>repeats</i> and <i>lead</i> on the top row.
+<i>Sound</i> (<i>click (K)</i>, <i>volume</i>, <i>notes</i>). On Rudiments <i>Rudiment</i> (<i>repeats</i>/<i>time</i>, <i>start with</i>) stands in place of
+<i>Measures</i>; in 0.11.0-rc.4 <i>repeats</i> and <i>lead</i> stand on the top row.
 In 0.11.0-rc.3 and older the same controls stand in rows.</li>
 <li><b>The MIDI input monitor:</b> <i>Settings → MIDI input → Monitor (latest first)</i>: one line per hit,
 <code>ch 10 | note 38 (D2) | vel 96 | pedal 64 | Snare</code>. The controller monitor is on <i>Settings → Controller</i>.</li>
@@ -485,13 +485,13 @@ CHECKS.append(check(
 CHECKS.append(check(
     "A12", "A. The current build", "Unlimited passes, the length of a pass and a rating for each hand", ["–"], "a develop build after 0.11.0-rc.4; the V31",
     "5 min", "keeping these in the next release",
-    "<p><b>What changed.</b> <i>unlimited</i> is a tick box beside <i>passes</i>; Rudiments has <i>per pass</i> and <i>start with</i>, "
+    "<p><b>What changed.</b> <i>unlimited</i> is a tick box beside <i>passes</i>; Rudiments has <i>repeats</i> or <i>time</i>, and <i>start with</i>, "
     "and each hand is rated.</p>",
     ["Connect the V31; open <b>Rudiments</b> and choose the single paradiddle."],
     [page("Steps", [
         step("endless", "Set passes to 3, tick <b>unlimited</b>, then untick it.", "The field greys out while ticked and shows 3 again after."),
-        step("perpass", "Set <b>per pass</b> to 2, then 8; press Listen each time.", "One pass is 2 bars, then 8 bars."),
-        step("timed", "Tick <b>by time</b>, set 1:00, press Listen; then change the tempo.", "The group's title shows repetitions and time near 1:00; the count follows the tempo; Listen lasts that long after the count-in."),
+        step("perpass", "Set <b>repeats</b> to 2, then 8; press Listen each time.", "One pass is 2 bars, then 8 bars."),
+        step("timed", "Click <b>repeats</b> so it reads <b>time</b>, set 1:00, press Listen; then change the tempo.", "The group's title shows repetitions and time near 1:00; the count follows the tempo; Listen lasts that long after the count-in."),
         step("hand", "Choose <b>Left</b> under <b>start with</b>.", "The sticking and the letters under the notes start with the left hand."),
         step("rate", "Record a take playing one hand clearly late or softer.", "Beside the grade stand R and L ratings; the weaker hand is rated lower."),
         step("view", "Is a rating per hand by the written sticking useful to you?", None,

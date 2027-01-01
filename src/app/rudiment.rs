@@ -294,21 +294,29 @@ impl DrumApp {
             .on_hover_text("Repetitions in one pass, and how long that is at this tempo (the count-in not counted)");
         ui.add_enabled_ui(!running, |ui| {
             rows.show(ui, |ui| {
-                if self.cfg.rudiment_timed {
-                    widgets::Slider::new("time", &mut self.cfg.rudiment_seconds, MIN_SECONDS..=MAX_SECONDS)
+                // The caption is a button that says how the length of a pass is set, and changes it.
+                let timed = self.cfg.rudiment_timed;
+                let (name, other) = if timed { ("time", "a number of repetitions") } else { ("repeats", "a time") };
+                let toggled = ui
+                    .scope(|ui| {
+                        ui.spacing_mut().button_padding.x = 5.0;
+                        ui.button(name).on_hover_text(format!("Click to set the length of a pass by {other} instead")).clicked()
+                    })
+                    .inner;
+                if timed {
+                    widgets::Slider::new("", &mut self.cfg.rudiment_seconds, MIN_SECONDS..=MAX_SECONDS)
                         .step(15.0)
                         .clock()
-                        .show_in_grid(ui)
+                        .show(ui)
                         .on_hover_text("About how long one pass lasts: as many whole repetitions as come nearest at the tempo");
                 } else {
-                    widgets::Slider::new("per pass", &mut self.cfg.rudiment_repeats, 1..=MAX_REPEATS)
+                    widgets::Slider::new("", &mut self.cfg.rudiment_repeats, 1..=MAX_REPEATS)
                         .suffix("×")
-                        .show_in_grid(ui)
+                        .show(ui)
                         .on_hover_text("How many times the pattern is played in one pass, one bar each");
                 }
-                ui.end_row();
-                ui.label("");
-                ui.checkbox(&mut self.cfg.rudiment_timed, "by time");
+                // After the slider, so that this frame is drawn one way from start to end.
+                self.cfg.rudiment_timed ^= toggled;
                 ui.end_row();
                 ui.label("start with");
                 ui.end_row();
