@@ -483,8 +483,8 @@ CHECKS.append(check(
 ))
 
 CHECKS.append(check(
-    "A12", "A. The current build", "Unlimited passes, the length of a pass and a rating for each hand", ["–"], "a develop build after 0.11.0-rc.4; the V31",
-    "5 min", "keeping these in the next release",
+    "A12", "A. The current build", "Unlimited passes, the length of a pass and a rating for each hand", ["#121"], "a develop build after 0.11.0-rc.4; the V31",
+    "5 min", "closing FEAT-14",
     "<p><b>What changed.</b> <i>unlimited</i> is a tick box beside <i>passes</i>; Rudiments has <i>repeats</i> or <i>time</i>, and <i>start with</i>, "
     "and each hand is rated.</p>",
     ["Connect the V31; open <b>Rudiments</b> and choose the single paradiddle."],
